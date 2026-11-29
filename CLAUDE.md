@@ -16,5 +16,15 @@
   first checking for the browser process (`!HasSwitch(switches::kProcessType)`). They cache in a
   function-local static; the zygote has no `--fingerprint` switch, caches "no persona", and every
   renderer forked from it inherits that, silently disabling renderer-side persona code.
+- Releases follow `docs/RELEASING.md`. Two rules agents must not skip:
+  - **Document what was fixed.** Every release gets a `CHANGELOG.md` entry, written before
+    the build. Each fix gets one bullet with its patch number: what a page saw before, what
+    it sees now, and how that was verified. What is still open is listed too. The GitHub
+    release body is that entry.
+  - **Prove nothing broke since the previous release.** Run `tools/release_check.py` on
+    the previous release and on the candidate, on the same idle host, then
+    `tools/compare_releases.py`. A check that passed before and fails now blocks the
+    release until it is fixed, or waived with the reason it is the host's or the tool's.
+    The comparison goes in the changelog entry.
 - Verify fixes with the Clearcote audit (`tools/stealth_audit.py --interact --platform <os>
   --out build/reports/<name>.txt`), not only the self-tests: it found regressions they missed.
