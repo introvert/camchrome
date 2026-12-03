@@ -18,9 +18,38 @@ tag). Linux x64 and arm64.
 ### Still open
 - Chrome 159 is stable on Windows, macOS and Android; ungoogled-chromium has not started
   on 159. Personas claim the engine's 158 until then.
+- `--fingerprint-brand=edge` reports `158.0.0.0`: Edge 158 (158.0.4370.45) shipped after
+  this build, and 995's table has no 158 row yet. The next release adds it.
 
 ### Checked against .3
-_Pending: filled in from `tools/compare_releases.py` before release._
+`tools/release_check.py` on .3 and on this build, one after the other on the same host
+(2026-12-03), Linux x64. `tools/compare_releases.py`: **no regressions**.
+
+| Check | .3 | .107 |
+|---|---|---|
+| Clearcote audit, Windows | 254/254 agree | 254/254 agree |
+| Clearcote audit, Linux | 233/234 agree | 233/234 agree |
+| Clearcote audit, Android | 211/211 agree | 211/211 agree |
+| Clearcote audit, macOS | 239/239 agree | 239/239 agree |
+| fingerprint_selftest, Windows / Linux / Android / macOS | 72 / 68 / 71 / 68 pass, 0 fail | 72 / 68 / 71 / 68 pass, 0 fail |
+| ua_selftest | 12 pass | 12 pass |
+| network_selftest | 15 pass, 2 skipped | 15 pass, 2 skipped |
+| persona validator, 5,000 seeds per OS | 0 errors | 0 errors |
+
+- Fails on both: the Linux audit's "desktop client hints are filled in". Linux's empty
+  `platformVersion` is stock Chrome's too.
+- Both runs shared the host with another user's load (load average about 130 on 64
+  cores). Only x64 is tested here.
+
+**Against stock Chrome for Testing 158.0.8127.107:** `fingerprint_selftest.py --stock`
+48 pass, 0 fail. `tools/render_compare.py` (desktop, Windows persona and Android persona
+against stock and stock phone emulation) shows only the persona's intended changes, plus
+what .3 shows too:
+- sannysoft's Android page reports one failed row on camchrome, as on 158.0.8127.36.
+- pixelscan calls the fingerprint "inconsistent / masking detected" for camchrome .3,
+  .107 and stock Chrome for Testing alike, on desktop and phone: this host trips it, not
+  the build.
+- dabi-bot says "bot" to stock Chrome for Testing and "human" to every persona.
 
 ## 158.0.8127.88-camchrome.3 (2026-11-28)
 
