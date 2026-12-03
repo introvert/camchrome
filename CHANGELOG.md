@@ -4,6 +4,24 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## 158.0.8127.107-camchrome.1 (unreleased)
+
+ungoogled-chromium 158.0.8127.107-1 (Windows overlay still 158.0.8127.88-1.1, its newest
+tag). Linux x64 and arm64.
+
+### Fixed
+- **Base moved to 158.0.8127.107**, Google's Chrome 158 stable security update; see the
+  Chrome Releases blog for its fixes. Upstream refreshed five of its own patches. All 105
+  camchrome patches apply. In 991, one context line was refreshed, because Chromium made
+  `P2PSocketUdp` `final`.
+
+### Still open
+- Chrome 159 is stable on Windows, macOS and Android; ungoogled-chromium has not started
+  on 159. Personas claim the engine's 158 until then.
+
+### Checked against .3
+_Pending: filled in from `tools/compare_releases.py` before release._
+
 ## 158.0.8127.88-camchrome.3 (2026-11-28)
 
 ungoogled-chromium 158.0.8127.88-1. Linux x64 and arm64.
