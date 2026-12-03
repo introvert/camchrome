@@ -4,7 +4,7 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
-## 158.0.8127.107-camchrome.1 (unreleased)
+## 158.0.8127.107-camchrome.1 (2026-12-03)
 
 ungoogled-chromium 158.0.8127.107-1 (Windows overlay still 158.0.8127.88-1.1, its newest
 tag). Linux x64 and arm64.
