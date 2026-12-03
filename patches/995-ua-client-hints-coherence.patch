@@ -5,7 +5,7 @@ Measured on 157.0.8103.78 before this patch:
   * --fingerprint-brand=edge: UA "Edg/157.0.0.0" but Sec-CH-UA / fullVersionList /
     uaFullVersion "Microsoft Edge" 150.0.4078.65 (a frozen table). Edge now reports the Edge
     stable build that ships on this Chromium major (fingerprint_data.h kEdgeStable,
-    157 -> 157.0.4341.60 from edgeupdates.microsoft.com), in the UA token and every hint.
+    157 -> 157.0.4341.60, 158 -> 158.0.4370.45 from edgeupdates.microsoft.com), in the UA token and every hint.
   * --fingerprint-brand=opera / vivaldi defaulted to Opera 126 / Vivaldi 7.7, releases built on
     a much older Chromium. They now need --fingerprint-brand-version; without it plain Chromium
     is claimed and a warning is logged.
@@ -43,7 +43,7 @@ diff --git a/components/ungoogled/fingerprint_data.h b/components/ungoogled/fing
 index 62e87c594c..47dba290ce 100644
 --- a/components/ungoogled/fingerprint_data.h
 +++ b/components/ungoogled/fingerprint_data.h
-@@ -23,24 +23,27 @@
+@@ -23,24 +23,28 @@
  // Browser Default Versions
  // =============================================================================
  
@@ -60,7 +60,7 @@ index 62e87c594c..47dba290ce 100644
 +
 +// Microsoft Edge stable for each Chromium major it ships on (Edge's major always equals
 +// Chromium's; its build/patch numbers are its own). Source: edgeupdates.microsoft.com/api/products,
-+// checked 2026-11-18. Add the matching row when rebasing to a new Chromium major; without a row
++// checked 2026-12-03. Add the matching row when rebasing to a new Chromium major; without a row
 +// the Edge brand reports "<major>.0.0.0" (the major still agrees everywhere).
 +struct EdgeStableForChromium {
 +  int chromium_major;
@@ -68,6 +68,7 @@ index 62e87c594c..47dba290ce 100644
 +};
 +constexpr EdgeStableForChromium kEdgeStable[] = {
 +    {157, "157.0.4341.60"},
++    {158, "158.0.4370.45"},
  };
  
 -// Default versions for Client Hints (Sec-CH-UA)
@@ -87,7 +88,7 @@ index 62e87c594c..47dba290ce 100644
  
  // User-Agent string suffixes
  constexpr const char* kEdgeUASuffix = " Edg/";
-@@ -60,9 +63,12 @@
+@@ -60,9 +64,12 @@
  // Platform version arrays (most common first, for seed-based selection)
  constexpr const char* kWindowsVersions[] = {"19.0.0", "15.0.0"};
  constexpr const char* kLinuxVersions[] = {"6.14.0", "6.8.0"};

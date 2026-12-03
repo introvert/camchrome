@@ -14,16 +14,18 @@ tag). Linux x64 and arm64.
   Chrome Releases blog for its fixes. Upstream refreshed five of its own patches. All 105
   camchrome patches apply. In 991, one context line was refreshed, because Chromium made
   `P2PSocketUdp` `final`.
+- **995:** `--fingerprint-brand=edge` on the 158 engine claims Edge 158.0.4370.45, Edge's
+  stable build since 2026-11-25, in the UA token, Sec-CH-UA and every hint. Before, it
+  had no 158 row and reported `158.0.0.0`.
 
 ### Still open
 - Chrome 159 is stable on Windows, macOS and Android; ungoogled-chromium has not started
   on 159. Personas claim the engine's 158 until then.
-- `--fingerprint-brand=edge` reports `158.0.0.0`: Edge 158 (158.0.4370.45) shipped after
-  this build, and 995's table has no 158 row yet. The next release adds it.
 
 ### Checked against .3
 `tools/release_check.py` on .3 and on this build, one after the other on the same host
-(2026-12-03), Linux x64. `tools/compare_releases.py`: **no regressions**.
+(2026-12-03), Linux x64, and again on the final binary with 995's Edge row.
+`tools/compare_releases.py`: **no regressions** both times.
 
 | Check | .3 | .107 |
 |---|---|---|
@@ -50,6 +52,8 @@ what .3 shows too:
   .107 and stock Chrome for Testing alike, on desktop and phone: this host trips it, not
   the build.
 - dabi-bot says "bot" to stock Chrome for Testing and "human" to every persona.
+- `--fingerprint-brand=edge` on a Windows persona: UA `Edg/158.0.0.0`; `fullVersionList`
+  and `uaFullVersion` give Microsoft Edge 158.0.4370.45.
 
 ## 158.0.8127.88-camchrome.3 (2026-11-28)
 

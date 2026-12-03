@@ -185,8 +185,8 @@ How to look like a real browser on such a host:
 
 Every Chrome version claim comes from the engine (158.0.8127.107) or from
 `--fingerprint-brand-version`. `--fingerprint-brand=edge` reports the Edge stable build for the
-engine's Chromium major from 995's table; Edge 158 shipped (158.0.4370.45) after this build,
-so on 158 it reports `158.0.0.0` until the next release adds its row (`tools/upstream_watch.py` shows Edge stable).
+engine's Chromium major from 995's table: 158.0.4370.45 on 158. A new major reports
+`<major>.0.0.0` until its row is added (`tools/upstream_watch.py` shows Edge stable).
 Opera and Vivaldi have no reliable default, so `--fingerprint-brand=opera|vivaldi` needs
 `--fingerprint-brand-version=<their version>`; without it plain Chromium is claimed. An Android
 persona claims Google Chrome by default (1008).

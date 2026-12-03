@@ -30,7 +30,7 @@ patches were added (987–999), so 76 patches are in `patches/series` now.
   patches, and all of camchrome's apply (991 needed one context line, `P2PSocketUdp` is `final`).
 - ungoogled-chromium-windows: `158.0.8127.88-1.1`. ungoogled-chromium-macos: still
   `157.0.8103.78`, no 158 tag yet.
-- Edge stable: 158.0.4370.45; 995's table needs its 158 row (next release).
+- Edge stable: 158.0.4370.45, in 995's table.
 - `tools/upstream_watch.py --no-reference` prints all of this (docs/UPSTREAM-SOURCES.md
   section 0).
 
