@@ -19,10 +19,11 @@ Add `## <chromium version>-camchrome.<n> (unreleased)` at the top of `CHANGELOG.
   or a comparison against Chrome for Testing. Also list what is still open.
 - **Checked against <previous release>:** filled in at step 4.
 
-## 3. Build: arm64 first
+## 3. Build: this machine's target first
 
-Build `arm64`, then `x64`, with `ARGS_FILE=config/args.linux.gn scripts/docker-linux-build.sh`.
-Only x64 is tested here, and the release notes say so.
+Build `x64` first, with `ARGS_FILE=config/args.linux.gn scripts/docker-linux-build.sh x64`,
+and run step 4 on it. Build `arm64` only after x64 passes and the maintainer confirms. Only
+x64 is tested here, and the release notes say so.
 
 ## 4. Regression check against the previous release
 
