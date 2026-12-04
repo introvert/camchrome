@@ -132,7 +132,7 @@ index a08f63edaa..d91a3d4e70 100644
 +// resolved locally; see P2PSocketManager::GetHostAddress().
 +COMPONENT_EXPORT(NETWORK_SERVICE) bool P2PUdpRelayedThroughSocks5();
 +
- class COMPONENT_EXPORT(NETWORK_SERVICE) P2PSocketUdp : public P2PSocket {
+ class COMPONENT_EXPORT(NETWORK_SERVICE) P2PSocketUdp final : public P2PSocket {
   public:
    friend class ThrottlingP2PNetworkInterceptor;
 --- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc

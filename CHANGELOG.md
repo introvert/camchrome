@@ -4,6 +4,57 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## 158.0.8127.107-camchrome.1 (2026-12-03)
+
+ungoogled-chromium 158.0.8127.107-1 (Windows overlay still 158.0.8127.88-1.1, its newest
+tag). Linux x64 and arm64.
+
+### Fixed
+- **Base moved to 158.0.8127.107**, Google's Chrome 158 stable security update; see the
+  Chrome Releases blog for its fixes. Upstream refreshed five of its own patches. All 105
+  camchrome patches apply. In 991, one context line was refreshed, because Chromium made
+  `P2PSocketUdp` `final`.
+- **995:** `--fingerprint-brand=edge` on the 158 engine claims Edge 158.0.4370.45, Edge's
+  stable build since 2026-11-25, in the UA token, Sec-CH-UA and every hint. Before, it
+  had no 158 row and reported `158.0.0.0`.
+
+### Still open
+- Chrome 159 is stable on Windows, macOS and Android; ungoogled-chromium has not started
+  on 159. Personas claim the engine's 158 until then.
+
+### Checked against .3
+`tools/release_check.py` on .3 and on this build, one after the other on the same host
+(2026-12-03), Linux x64, and again on the final binary with 995's Edge row.
+`tools/compare_releases.py`: **no regressions** both times.
+
+| Check | .3 | .107 |
+|---|---|---|
+| Clearcote audit, Windows | 254/254 agree | 254/254 agree |
+| Clearcote audit, Linux | 233/234 agree | 233/234 agree |
+| Clearcote audit, Android | 211/211 agree | 211/211 agree |
+| Clearcote audit, macOS | 239/239 agree | 239/239 agree |
+| fingerprint_selftest, Windows / Linux / Android / macOS | 72 / 68 / 71 / 68 pass, 0 fail | 72 / 68 / 71 / 68 pass, 0 fail |
+| ua_selftest | 12 pass | 12 pass |
+| network_selftest | 15 pass, 2 skipped | 15 pass, 2 skipped |
+| persona validator, 5,000 seeds per OS | 0 errors | 0 errors |
+
+- Fails on both: the Linux audit's "desktop client hints are filled in". Linux's empty
+  `platformVersion` is stock Chrome's too.
+- Both runs shared the host with another user's load (load average about 130 on 64
+  cores). Only x64 is tested here.
+
+**Against stock Chrome for Testing 158.0.8127.107:** `fingerprint_selftest.py --stock`
+48 pass, 0 fail. `tools/render_compare.py` (desktop, Windows persona and Android persona
+against stock and stock phone emulation) shows only the persona's intended changes, plus
+what .3 shows too:
+- sannysoft's Android page reports one failed row on camchrome, as on 158.0.8127.36.
+- pixelscan calls the fingerprint "inconsistent / masking detected" for camchrome .3,
+  .107 and stock Chrome for Testing alike, on desktop and phone: this host trips it, not
+  the build.
+- dabi-bot says "bot" to stock Chrome for Testing and "human" to every persona.
+- `--fingerprint-brand=edge` on a Windows persona: UA `Edg/158.0.0.0`; `fullVersionList`
+  and `uaFullVersion` give Microsoft Edge 158.0.4370.45.
+
 ## 158.0.8127.88-camchrome.3 (2026-11-28)
 
 ungoogled-chromium 158.0.8127.88-1. Linux x64 and arm64.

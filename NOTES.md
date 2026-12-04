@@ -23,14 +23,14 @@ Vendored from Clearcote commit `ac40bdcaeba73d71984c83656a899246a25cb5ba`. `patc
 a byte-for-byte copy of its `patches/` directory; every patch has since been rebased to 157 and
 patches were added (987–999), so 76 patches are in `patches/series` now.
 
-## Upstream versions (checked 2026-11-25)
+## Upstream versions (checked 2026-12-03)
 
-- Google Chrome stable: 158.0.8127.88 (Linux), 159.0.8154.34 (Windows, macOS).
-- ungoogled-chromium: `158.0.8127.88-1`, which `UPSTREAM` pins; it changed only one patch
-  (hyphenation patterns) since `158.0.8127.36-1`, and all of camchrome's patches apply unchanged.
+- Google Chrome stable: 158.0.8127.107 (Linux), 159.0.8154.59 (Windows, macOS), 159.0.8154.58 (Android).
+- ungoogled-chromium: `158.0.8127.107-1`, which `UPSTREAM` pins; it refreshed five of its own
+  patches, and all of camchrome's apply (991 needed one context line, `P2PSocketUdp` is `final`).
 - ungoogled-chromium-windows: `158.0.8127.88-1.1`. ungoogled-chromium-macos: still
   `157.0.8103.78`, no 158 tag yet.
-- Edge stable: 157.0.4341.60; add the Edge 158 build to 995's table when it ships.
+- Edge stable: 158.0.4370.45, in 995's table.
 - `tools/upstream_watch.py --no-reference` prints all of this (docs/UPSTREAM-SOURCES.md
   section 0).
 
