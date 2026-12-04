@@ -3,7 +3,7 @@
 # ungoogled-chromium tag or commit -> pins the Chromium source tarball (Linux + Windows).
 UG_TAG=158.0.8127.107-1
 # Platform overlays.
-UGW_TAG=158.0.8127.88-1.1
+UGW_TAG=158.0.8127.107-1.1
 UGM_TAG=157.0.8103.78-1.1
 
 # Fingerprint patch set vendored into patches/, from clearcotelabs/clearcote-browser

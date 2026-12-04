@@ -1,7 +1,7 @@
 # Build status per platform
 
 As of 2026-12-03, Chromium `158.0.8127.107` (ungoogled-chromium tag `158.0.8127.107-1`, Windows
-overlay `158.0.8127.88-1.1`), 105 patches.
+overlay `158.0.8127.107-1.1`), 105 patches.
 
 | Target | Patches apply | `gn gen` | Full build links | Local tests | Clearcote audit | Where verified |
 |---|---|---|---|---|---|---|
