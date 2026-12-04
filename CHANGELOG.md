@@ -4,6 +4,22 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## 158.0.8127.107-camchrome.2 (unreleased)
+
+ungoogled-chromium 158.0.8127.107-1, Windows overlay 158.0.8127.107-1.1. Linux x64 and arm64.
+
+### Fixed
+- **995:** `--fingerprint-brand=edge` claims Edge 158.0.4370.61, the stable build Microsoft
+  published on 2026-12-03, after .1 was built. Before, it claimed 158.0.4370.45, the previous
+  week's build, in `fullVersionList` and `uaFullVersion`.
+- The Windows overlay pin moves to its new `158.0.8127.107-1.1` tag. It changes only its
+  domain-substitution list, which the Linux build does not use; its patches and downloads are
+  identical to `158.0.8127.88-1.1`'s.
+
+### Still open
+- Chrome 159 is stable on Windows, macOS and Android; ungoogled-chromium has not started
+  on 159. Personas claim the engine's 158 until then.
+
 ## 158.0.8127.107-camchrome.1 (2026-12-03)
 
 ungoogled-chromium 158.0.8127.107-1 (Windows overlay still 158.0.8127.88-1.1, its newest

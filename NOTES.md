@@ -28,9 +28,9 @@ patches were added (987–999), so 76 patches are in `patches/series` now.
 - Google Chrome stable: 158.0.8127.107 (Linux), 159.0.8154.59 (Windows, macOS), 159.0.8154.58 (Android).
 - ungoogled-chromium: `158.0.8127.107-1`, which `UPSTREAM` pins; it refreshed five of its own
   patches, and all of camchrome's apply (991 needed one context line, `P2PSocketUdp` is `final`).
-- ungoogled-chromium-windows: `158.0.8127.88-1.1`. ungoogled-chromium-macos: still
+- ungoogled-chromium-windows: `158.0.8127.107-1.1`. ungoogled-chromium-macos: still
   `157.0.8103.78`, no 158 tag yet.
-- Edge stable: 158.0.4370.45, in 995's table.
+- Edge stable: 158.0.4370.61, in 995's table.
 - `tools/upstream_watch.py --no-reference` prints all of this (docs/UPSTREAM-SOURCES.md
   section 0).
 

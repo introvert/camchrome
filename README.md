@@ -11,7 +11,7 @@ This repo holds patches, build configuration and scripts. The Chromium source it
 
 | Piece | Version | State |
 |---|---|---|
-| ungoogled-chromium base (Linux, Windows) | Chromium `158.0.8127.107` | pinned in `UPSTREAM` to the `158.0.8127.107-1` tag (Windows overlay `158.0.8127.88-1.1`) |
+| ungoogled-chromium base (Linux, Windows) | Chromium `158.0.8127.107` | pinned in `UPSTREAM` to the `158.0.8127.107-1` tag (Windows overlay `158.0.8127.107-1.1`) |
 | ungoogled-chromium-macos overlay | `157.0.8103.78-1.1` | no 158 overlay yet; macOS stays on 157 until ungoogled-chromium-macos tags 158 |
 | Fingerprint patches (`patches/`) | 105 patches | Linux x64 and arm64 built on 158.0.8127.107 (official ThinLTO+PGO; arm64 cross-compiled); on Linux x64 every local self-test passes for Linux, Windows, macOS and Android personas (fingerprint 68/72/68/71, UA 12) and the Clearcote audit was run (see below). macOS arm64 was built and audited on 157 |
 | Clearcote stealth audit | 368 checks | 158.0.8127.107 Linux x64, no GPU (`tools/persona_display.py`, persona fonts installed): **Windows 254/254, Android 211/211 and macOS 239/239 with no finding**; **Linux 233/234** with one finding (empty platformVersion), which Chromium leaves empty on Linux by design (`GetPlatformVersion()`), so every real Chrome on Linux shows it |
@@ -185,7 +185,7 @@ How to look like a real browser on such a host:
 
 Every Chrome version claim comes from the engine (158.0.8127.107) or from
 `--fingerprint-brand-version`. `--fingerprint-brand=edge` reports the Edge stable build for the
-engine's Chromium major from 995's table: 158.0.4370.45 on 158. A new major reports
+engine's Chromium major from 995's table: 158.0.4370.61 on 158. A new major reports
 `<major>.0.0.0` until its row is added (`tools/upstream_watch.py` shows Edge stable).
 Opera and Vivaldi have no reliable default, so `--fingerprint-brand=opera|vivaldi` needs
 `--fingerprint-brand-version=<their version>`; without it plain Chromium is claimed. An Android
