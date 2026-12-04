@@ -4,7 +4,7 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
-## 158.0.8127.107-camchrome.2 (unreleased)
+## 158.0.8127.107-camchrome.2 (2026-12-04)
 
 ungoogled-chromium 158.0.8127.107-1, Windows overlay 158.0.8127.107-1.1. Linux x64 and arm64.
 
@@ -19,6 +19,29 @@ ungoogled-chromium 158.0.8127.107-1, Windows overlay 158.0.8127.107-1.1. Linux x
 ### Still open
 - Chrome 159 is stable on Windows, macOS and Android; ungoogled-chromium has not started
   on 159. Personas claim the engine's 158 until then.
+
+### Checked against .1
+`tools/release_check.py` on the released .1 and on this build, one after the other on the
+same host (2026-12-04), Linux x64. `tools/compare_releases.py`: **no regressions**.
+
+| Check | .1 | .2 |
+|---|---|---|
+| Clearcote audit, Windows | 254/254 agree | 254/254 agree |
+| Clearcote audit, Linux | 232/233 agree | 233/234 agree |
+| Clearcote audit, Android | 211/211 agree | 211/211 agree |
+| Clearcote audit, macOS | 239/239 agree | 239/239 agree |
+| fingerprint_selftest, Windows / Linux / Android / macOS | 72 / 68 / 71 / 68 pass, 0 fail | 72 / 68 / 71 / 68 pass, 0 fail |
+| ua_selftest | 12 pass | 12 pass |
+| network_selftest | 15 pass | 15 pass |
+| persona validator, 5,000 seeds per OS | 0 errors | 0 errors |
+
+- ua_selftest's Edge persona: `Sec-CH-UA` full version list `Microsoft Edge;v=158.0.4370.45`
+  on .1, `158.0.4370.61` on .2.
+- Fails on both: the Linux audit's "desktop client hints are filled in" (stock Chrome's
+  empty `platformVersion`).
+- On .1, one Linux automation-surface check went unscored in this run (79/79 vs 80/80); .1
+  scored it on 2026-12-03 (233/234). The host was shared with another user's load. Only x64
+  is tested here.
 
 ## 158.0.8127.107-camchrome.1 (2026-12-03)
 
