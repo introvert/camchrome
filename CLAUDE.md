@@ -5,7 +5,9 @@
   "Update to Chromium N" PR in ungoogled-software/ungoogled-chromium, before any tag.
 - The acceptance bar is "indistinguishable from stock Chrome": compare against Chrome for Testing
   of the same version with `tools/render_compare.py` (desktop and Android persona vs stock and
-  stock phone emulation), plus `tools/fingerprint_selftest.py` and `tools/ua_selftest.py`.
+  stock phone emulation), plus `tools/fingerprint_selftest.py` and `tools/ua_selftest.py`,
+  and `tools/tls_compare.py` for the ClientHello and HTTP/2. For the network layer the reference
+  is real Chrome stable, not Chrome for Testing's field-trial config (docs/FINGERPRINT-TESTS.md).
 - It must also work on Linux servers with no GPU (headful under Xvfb). See README "No-GPU Linux".
 - Build on Linux: `ARGS_FILE=config/args.linux.gn scripts/docker-linux-build.sh x64`. The Docker
   volume keeps the patched tree; `01-apply-patches.sh` is skipped when `.camchrome-patched`

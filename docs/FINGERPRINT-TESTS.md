@@ -13,6 +13,7 @@ test covers it, and where nothing does.
 | **Network self-test** (`tools/network_selftest.py`) | 17 local checks for the patches one page load can't reach: SOCKS5 and HTTP proxy auth, QUIC over the SOCKS5 relay (with a no-relay control), WebRTC exit IP via the relay, a STUN server name resolved by the proxy, no relaying to private addresses, humanized click, typing, drag and wheel scroll, rects, shadow root, no-farble, portable profile. Needs `aioquic` for QUIC. | A camchrome build; loopback only. | `tools/network_selftest.py` |
 | **Automation self-test** (`tools/camauto_selftest.py`) | 11 checks for `tools/camauto.py`: the recorder is invisible to the page, records clicks/typing across a navigation, hides passwords, folds link navigations into the click; isolated reads; MCP handshake and tools; API token and actions. | Any Chromium (CI: stock Chrome). | `tools/camauto_selftest.py` |
 | **Relay self-test** (`socks5_udp_relay_selftest`) | Net-level checks of the 990 relay socket against `tools/socks5_udp_proxy.py`. Built and run in CI (`build.yml`, compile linux-x64). | Only `//net`, no browser. | `tools/socks5_udp_proxy.py --run-selftest-binary …` |
+| **TLS and HTTP/2** (`tools/tls_compare.py`) | A local TLS server records each connection's ClientHello (ciphers, extensions, groups, key shares, signature algorithms, ALPN, ALPS, certificate compression, ECH GREASE) and the HTTP/2 preface (SETTINGS, WINDOW_UPDATE, priority, header order). camchrome with no persona, a Windows and an Android persona must match stock Chrome after GREASE values and Chrome's per-connection extension order are normalized away. | A camchrome build and stock Chrome; loopback only. `pip install hpack` for the h2 header order. | `xvfb-run -a tools/tls_compare.py --stock … --camchrome …` |
 | **Public check sites** (`tools/site_checks.py`, new) | browserleaks QUIC/JA4, Twilio WebRTC, fingerprint.com, deviceandbrowserinfo, ProxyShard checker, pixelscan, browserscan, antcpt reCAPTCHA. See [TEST-MATRIX.md](TEST-MATRIX.md). | Network, a residential proxy with SOCKS5 UDP for the QUIC/WebRTC rows. | `tools/site_checks.py --proxy socks5://… --socks5-udp …` |
 
 Plus `--clearcote-validate-persona=<N>` (patch 974), which derives N personas and checks the
@@ -72,7 +73,7 @@ review it gave PASS 37, XFAIL 8, SKIP 2, FAIL 0.
 | 170 voices | `speechSynthesis.getVoices()` | ✓ `voices-not-empty` | Environment & locale | — |
 | 180 geolocation | `--fingerprint-location` | ✓ `geolocation-from-flag` | Capability surfaces | — |
 | 200 agent | in-browser LLM agent | — | — | **Gap.** Needs an LLM endpoint; no test. |
-| 210 TLS persona | ClientHello per claimed major | — | TLS & network layer | **Gap locally.** Covered by the browserleaks JA4 row in the test matrix. |
+| 210 TLS persona | ClientHello per claimed major | ✓ `tools/tls_compare.py` (native ClientHello; add `--extra` with `--fingerprint-tls-profile=chrome-N` for a claimed major) | TLS & network layer | — |
 | 220 no-farble switch | `--cc-no-farble` | ✓ `no-farble-switch` (network_selftest): canvas differs across sites with noise, equal with the switch | — | — |
 | 900 / 905 | Windows cross-build | — | — | Build-only. Applies on Linux (verified). |
 | 955 WebGL parity | advertised = returned extensions | — | Render & GPU | **Gap locally**; audit covers it. |
@@ -125,6 +126,25 @@ warnings recurred; **998 fixes both** (0 warnings on the same sweep since 2026-1
 |---|---|---|---|
 | `heap.exceeds_ram` | schema 1 (the default), Windows, Linux and unset | 89 of 500 | `jsHeapSizeLimit` 4,395,630,592 on a 4 GB `deviceMemory`. Schema 2 sizes the heap from RAM and has none. 998: schema-1 personas below 8 GB get the RAM-derived limit. |
 | `webgpu.texture2d_eq_webgl` (and `textureNd`) | Android, both schemas | 96 to 105 of 500 | WebGPU `maxTextureDimension2D` 16384 next to WebGL `MAX_TEXTURE_SIZE` 8192 on the same GPU. The Android persona's WebGPU limit table claims more than its WebGL table for some GPUs (967 only clamps against the host's real limits, not against the persona's own WebGL values); 998 clamps the WebGPU 1D/2D limits to the persona's WebGL limit. |
+
+## TLS and HTTP/2: what the reference is
+
+Chrome for Testing is the wrong reference for the network layer. It applies
+`testing/variations/fieldtrial_testing_config.json`, which real Chrome never does (real Chrome
+gets Google's variations seed instead). In 158 that config turns on
+`AddTLSServerHandshakePadding`, so Chrome for Testing sends extension 4832 (`server_padding`)
+in every ClientHello. camchrome builds with `disable_fieldtrial_testing_config = true` and
+does not. `tools/tls_compare.py` therefore runs the stock binary with
+`--disable-field-trial-config`; `google-chrome-stable` unpacked with `dpkg -x` is the other valid
+reference.
+
+Checked 2026-12-08 on 158.0.8127.107 (camchrome .2): camchrome with no persona, a Windows
+persona, an Android persona and `--fingerprint-tls-profile=chrome-159` all match stock 158,
+real Google Chrome 158 stable and Chrome for Testing 159.0.8154.33, field for field, HTTP/2
+included. The live variations seeds for stable, beta, dev and canary (Linux, Windows, Mac,
+Android) carried no study that changes the ClientHello. Before trusting a new major, fetch the
+seed (`https://clientservices.googleapis.com/chrome-variations/seed?osname=linux&channel=stable`)
+and search it for TLS feature names (`strings | grep -i -E "tls|padding|mlkem|trustanchor"`).
 
 ## What to add next
 
