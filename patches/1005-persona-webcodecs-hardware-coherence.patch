@@ -18,15 +18,15 @@ codecs in the persona's table is that table's supported && powerEfficient.
  #include <algorithm>
  #include <utility>
  #include <vector>
-@@ -11,6 +13,7 @@
- #include "base/containers/span.h"
+@@ -12,6 +14,7 @@
  #include "base/metrics/histogram_functions.h"
+ #include "base/task/bind_post_task.h"
  #include "base/time/time.h"
 +#include "media/base/video_codecs.h"
  #include "media/base/decoder_buffer.h"
  #include "media/base/limits.h"
  #include "media/base/media_util.h"
-@@ -319,6 +322,28 @@
+@@ -321,6 +324,28 @@
      return ToResolvedPromise<VideoDecoderSupport>(script_state, support);
    }
  

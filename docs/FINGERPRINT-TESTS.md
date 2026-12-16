@@ -82,7 +82,7 @@ review it gave PASS 37, XFAIL 8, SKIP 2, FAIL 0.
 | 962 DPR coherence | `resolution` media query | ✓ `mq-resolution-equals-dpr` | Screen & display | — |
 | 963 / 984 SOCKS5 auth | RFC 1929 | ✓ `socks5-auth`, `socks5-auth-wrong-password` (network_selftest, against `tools/socks5_udp_proxy.py --auth`) | — | — |
 | 964 portable profile key | cookie key | ✓ `portable-profile` (network_selftest): a copied profile keeps its cookie. On Linux with `--password-store=basic` stock Chrome passes too; the cross-machine case (Keychain/DPAPI) needs macOS/Windows. | — | — |
-| 965 `Math.tanh` | Windows-exact result | records `tanh` in the raw output | Engine & OS oracles | Expected Windows value not pinned yet. |
+| `Math.tanh` (965/1027 up to 158) | llvm-libc result on every OS from 159 | `tanh-last-bit-follows-os` | Engine & OS oracles | V8 159 bundles llvm-libc tanh, so stock Chrome returns the same bits on every OS. |
 | 966 / 968 / 969 | D3D11 shader dialect, precision, extensions on a non-D3D host | — | Render & GPU | **Gap locally**; audit covers it with a Windows persona. |
 | 967 / 982 / 983 / 970 WebGPU | limits, features, architecture, preferred format | ✓ `webgpu-preferred-format-windows` (Windows persona) | Render & GPU | GPU machine only. |
 | 971 system-ui font (Linux) | `system-ui` resolves | — | Engine & OS oracles | **Gap.** |
@@ -154,6 +154,6 @@ Done since the first review: a local SOCKS5 server with UDP ASSOCIATE and auth
 
 1. The Mac-host half of the scrollbar fix: classic scrollbars for a Windows or Linux persona when
    macOS is set to overlay scrollbars.
-2. Pin the Windows `Math.tanh` result (965) from a real Windows Chrome and assert it.
+2. ~~Pin the Windows `Math.tanh` result (965)~~: moot from 159, where every OS returns llvm-libc's correctly rounded value.
 3. A `--fingerprint-profile` import round trip in a browser (002): capture with
    `fingerprint_library.py`, launch with the printed flags, compare.

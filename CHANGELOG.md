@@ -4,6 +4,66 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## 159.0.8154.58-camchrome.1 (unreleased)
+
+ungoogled-chromium 159.0.8154.58-1, Windows overlay 159.0.8154.58-1.1 (macOS overlay pinned to
+159.0.8154.58-1.1 too). Not built yet: the patch series is rebased and applies in order to a fresh
+159 tree, and the build and the release check below are still to do.
+
+### Fixed
+- **Base moved to Chromium 159** (from 158.0.8127.107). Personas now claim 159, one major behind
+  Chrome stable on Windows and macOS (160) and the same major as Linux stable (159.0.8154.107).
+  Of 105 patches, 84 apply unchanged, 19 were refreshed for 159 and 2 were dropped. Verified by
+  `scripts/01-apply-patches.sh` on a fresh 159.0.8154.58 tree (base, overlay, then every series
+  patch, with no fuzz).
+- **Refreshed for upstream changes** (same behaviour intended, new code shape):
+  - 060: `measureText()` now builds its metrics from `shapeText()`; the canvas-bridge override and
+    the persona noise gate were moved into the new body. `ImageDataBuffer::EncodeImage()` passes
+    HDR metadata; the per-site seed is passed after it.
+  - 070: the bridge and persona-limit helpers sit after the new `LINT.IfChange` marker.
+  - 148: the persona device roster is substituted in the reworked enumeration callback (video
+    enumeration mode bookkeeping kept).
+  - 990: DNS aliases are `base::flat_set` now; the relay job follows. The new proactive-pooling
+    path reads aliases through the relay-aware accessor.
+  - 991: the relay-placeholder answer runs before the new concurrent-DNS-request cap.
+  - 1013, 1021, 092, 200, 1007: context-only refreshes (new includes, fontations bridge refs now
+    dereferenced).
+  - 050, 130, 140, 960, 988, 995, 1005: regenerated so they apply without fuzz.
+- **965 and 1027 dropped.** V8 159 computes `Math.tanh` with the bundled llvm-libc on every OS
+  instead of the host libm (`v8/src/base/ieee754.cc`), so stock Chrome 159 returns the same bits
+  on Windows, macOS and Linux and there is nothing per-OS to reproduce. llvm-libc's tanh, built
+  from the 159 tree, gives `tanh(0.7, 0.8, 0.9) = 0.6043677771171635, 0.664036770267849,
+  0.7162978701990245` (the correctly rounded values, same with and without FMA).
+  `fingerprint_selftest`'s `tanh-last-bit-follows-os` now expects those for every persona and
+  for stock.
+- **1028** keeps working without 965: it now carries the `/proc/self/cmdline` persona read
+  (re-read after the zygote fork) that it used to share with 965.
+- **1023:** Chromium 159 turned Topics and Attribution Reporting off by default itself, so those
+  hunks are gone; Fenced Frames and `navigator.globalPrivacyControl` are still set here. While
+  rebasing, one of the old hunks matched (with fuzz) inside the `SharedWorker` entry and would
+  have removed `SharedWorker`; the regenerated patch does not touch it.
+- **995:** `--fingerprint-brand=edge` on the 159 engine claims Edge 159.0.4402.55, Edge's stable
+  build since 2026-12-10 (Microsoft's Stable channel release notes). Without the row it would
+  have reported `159.0.0.0`.
+
+### Still open
+- Build x64 (`ARGS_FILE=config/args.linux.gn scripts/docker-linux-build.sh x64`) on a fresh
+  Docker volume, so `01-apply-patches.sh` runs the new series. Nothing here was compiled; the
+  refreshed hunks in 060, 148, 990 and 1028 are the most likely to need a compile fix.
+- Run the release check against 158.0.8127.107-camchrome.2, and `render_compare.py`,
+  `fingerprint_selftest.py --stock` and `tls_compare.py` against Chrome for Testing 159.
+- The Clearcote audit's "Math.tanh rounds the way the claimed OS's libm rounds" was written for
+  148-158; on 159 every persona returns llvm-libc's bits, as stock Chrome 159 does on every OS.
+  If the audit still expects UCRT or glibc bits, that finding is the audit's, not the build's.
+- The macOS tree (macOS overlay 159.0.8154.58-1.1) has not been checked against the series.
+- Chrome stable on Linux is 159.0.8154.107; ungoogled-chromium has not tagged it yet. Read the
+  Chrome Releases posts between .58 and .107 for in-the-wild fixes.
+- Edge: Microsoft's API (edgeupdates.microsoft.com) could not be reached from the rebase host;
+  the 995 row comes from the Stable channel release notes. Recheck before the build.
+
+### Checked against 158.0.8127.107-camchrome.2
+To be filled in at step 4 of docs/RELEASING.md.
+
 ## 158.0.8127.107-camchrome.2 (2026-12-04)
 
 ungoogled-chromium 158.0.8127.107-1, Windows overlay 158.0.8127.107-1.1. Linux x64 and arm64.

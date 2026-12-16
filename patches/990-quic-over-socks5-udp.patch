@@ -52,7 +52,7 @@ diff --git a/content/browser/service_host/utility_process_host.cc b/content/brow
 index 74dba0892c..fe3ea573b3 100644
 --- a/content/browser/service_host/utility_process_host.cc
 +++ b/content/browser/service_host/utility_process_host.cc
-@@ -423,6 +423,8 @@
+@@ -425,6 +425,8 @@
        // socket factory lives there), so without forwarding them the feature silently
        // does nothing and looks like a proxy that refuses UDP.
        "socks5-udp",
@@ -72,7 +72,7 @@ index 74dba0892c..fe3ea573b3 100644
      "socket/socks5_udp_socket.cc",
      "socket/socks5_udp_socket.h",
      "socket/socks_client_socket.cc",
-@@ -4601,3 +4603,14 @@
+@@ -4608,3 +4610,14 @@
      "//base",
    ]
  }
@@ -98,7 +98,7 @@ index 74dba0892c..fe3ea573b3 100644
  #include <inttypes.h>
  
  #include <utility>
-@@ -397,7 +399,9 @@
+@@ -385,7 +387,9 @@
    }
    // If a proxy is being used, the last proxy in the chain must be QUIC if we
    // are to use QUIC on top of it.
@@ -144,7 +144,7 @@ index 74dba0892c..fe3ea573b3 100644
      // mechanisms would be worse than simply using H/1 or H/2 to reach the
 --- a/net/quic/quic_chromium_client_session.cc
 +++ b/net/quic/quic_chromium_client_session.cc
-@@ -3563,6 +3563,12 @@
+@@ -3592,6 +3592,12 @@
  
  void QuicChromiumClientSession::CreateContextForMultiPortPath(
      std::unique_ptr<quic::MultiPortPathContextObserver> context_observer) {
@@ -168,7 +168,7 @@ index 74dba0892c..fe3ea573b3 100644
  #include <algorithm>
  #include <memory>
  #include <optional>
-@@ -990,11 +992,17 @@
+@@ -1019,11 +1021,17 @@
    QuicConnectionReuseDetails quic_connection_reuse_details =
        DetermineQuicConnectionReuseDetails(session_key);
  
@@ -188,7 +188,7 @@ index 74dba0892c..fe3ea573b3 100644
        job = std::make_unique<AsyncDnsJob>(
            this, quic_version, host_resolver_, std::move(key),
            CreateCryptoConfigHandle(QuicCryptoClientConfigKey(session_key)),
-@@ -1474,6 +1482,21 @@
+@@ -1503,6 +1511,21 @@
    return socket;
  }
  
@@ -210,7 +210,7 @@ index 74dba0892c..fe3ea573b3 100644
  void QuicSessionPool::OnIPAddressChanged(
      NetworkChangeNotifier::IPAddressChangeType change_type) {
    net_log_.AddEvent(NetLogEventType::QUIC_SESSION_POOL_ON_IP_ADDRESS_CHANGED);
-@@ -2194,8 +2217,9 @@
+@@ -2231,8 +2254,9 @@
    *session = nullptr;
    // TODO(crbug.com/40256842): This logic only knows how to try one IP
    // endpoint.
@@ -222,7 +222,7 @@ index 74dba0892c..fe3ea573b3 100644
  
    // If migrate_sessions_on_network_change_v2 is on, passing in
    // handles::kInvalidNetworkHandle will bind the socket to the default network.
-@@ -2247,8 +2271,9 @@
+@@ -2284,8 +2308,9 @@
      std::optional<ConnectionManagementConfig> connection_management_config) {
    // TODO(crbug.com/40256842): This logic only knows how to try one IP
    // endpoint.
@@ -236,7 +236,7 @@ index 74dba0892c..fe3ea573b3 100644
        [](CompletionOnceCallback cb, int rv,
 --- a/net/quic/quic_session_pool.h
 +++ b/net/quic/quic_session_pool.h
-@@ -516,6 +516,13 @@
+@@ -534,6 +534,13 @@
        NetLog* net_log,
        const NetLogSource& source);
  
@@ -252,7 +252,7 @@ index 74dba0892c..fe3ea573b3 100644
    // Until the servers support roaming, close all connections when the local
 --- a/net/quic/quic_session_pool_direct_job.cc
 +++ b/net/quic/quic_session_pool_direct_job.cc
-@@ -19,6 +19,7 @@
+@@ -24,6 +24,7 @@
  #include "net/quic/quic_crypto_client_config_handle.h"
  #include "net/quic/quic_http_stream.h"
  #include "net/quic/quic_session_pool.h"
@@ -260,7 +260,16 @@ index 74dba0892c..fe3ea573b3 100644
  #include "net/spdy/multiplexed_session_creation_initiator.h"
  #include "net/ssl/ssl_config_service.h"
  #include "net/third_party/quiche/src/quiche/quic/core/quic_versions.h"
-@@ -132,9 +133,50 @@
+@@ -126,7 +127,7 @@
+     std::vector<IPEndPoint> ip_endpoints = GetResolvedIpEndpoints();
+     if (std::ranges::contains(ip_endpoints, peer_address) &&
+         pool_->HasMatchingIpSession(key_, ip_endpoints,
+-                                    resolve_host_request_->GetDnsAliasResults(),
++                                    DnsAliasResults(),
+                                     use_dns_aliases_,
+                                     /*log_negative_result=*/false)) {
+       LogConnectionIpPooling(true);
+@@ -211,9 +212,50 @@
    return rv;
  }
  
@@ -272,7 +281,7 @@ index 74dba0892c..fe3ea573b3 100644
 +  return resolve_host_request_->GetEndpointResults();
 +}
 +
-+const std::set<std::string>& QuicSessionPool::DirectJob::DnsAliasResults()
++const base::flat_set<std::string>& QuicSessionPool::DirectJob::DnsAliasResults()
 +    const {
 +  if (!resolve_host_request_) {
 +    return relay_dns_aliases_;
@@ -311,7 +320,7 @@ index 74dba0892c..fe3ea573b3 100644
    io_state_ = STATE_RESOLVE_HOST_COMPLETE;
  
    HostResolver::ResolveHostParameters parameters;
-@@ -168,9 +210,8 @@
+@@ -247,9 +289,8 @@
    // provides new IP endpoints. Iterate through them to check if we
    // can perform cross-origin IP pooling with an existing session, which will
    // set up a session alias, if found.
@@ -323,7 +332,7 @@ index 74dba0892c..fe3ea573b3 100644
      // Only consider endpoints that would have been eligible for QUIC.
      quic::ParsedQuicVersion endpoint_quic_version = pool_->SelectQuicVersion(
          quic_version_, endpoint.metadata, svcb_optional);
-@@ -178,8 +219,7 @@
+@@ -257,8 +298,7 @@
        continue;
      }
      if (pool_->HasMatchingIpSession(key_, endpoint.ip_endpoints,
@@ -333,7 +342,7 @@ index 74dba0892c..fe3ea573b3 100644
        LogConnectionIpPooling(true);
        return OK;
      }
-@@ -191,13 +231,12 @@
+@@ -270,13 +310,12 @@
  int QuicSessionPool::DirectJob::DoAttemptSession() {
    // TODO(crbug.com/40256842): This logic only knows how to try one
    // endpoint result.
@@ -349,13 +358,13 @@ index 74dba0892c..fe3ea573b3 100644
      quic::ParsedQuicVersion endpoint_quic_version = pool_->SelectQuicVersion(
          quic_version_, candidate.metadata, svcb_optional);
      if (endpoint_quic_version.IsKnown()) {
-@@ -212,15 +251,14 @@
+@@ -291,15 +330,14 @@
    }
  
-   std::set<std::string> dns_aliases =
+   base::flat_set<std::string> dns_aliases =
 -      use_dns_aliases_ ? resolve_host_request_->GetDnsAliasResults()
--                       : std::set<std::string>();
-+      use_dns_aliases_ ? DnsAliasResults() : std::set<std::string>();
+-                       : base::flat_set<std::string>();
++      use_dns_aliases_ ? DnsAliasResults() : base::flat_set<std::string>();
    // Passing an empty `crypto_client_config_handle` is safe because this job
    // already owns a handle.
    session_attempt_ = std::make_unique<QuicSessionAttempt>(
@@ -369,26 +378,34 @@ index 74dba0892c..fe3ea573b3 100644
        session_creation_initiator_, quic_connection_reuse_details_,
 --- a/net/quic/quic_session_pool_direct_job.h
 +++ b/net/quic/quic_session_pool_direct_job.h
-@@ -61,6 +61,12 @@
+@@ -7,6 +7,7 @@
+ 
+ #include <vector>
+ 
++#include "base/containers/flat_set.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/time/time.h"
+ #include "net/base/completion_once_callback.h"
+@@ -67,6 +68,12 @@
    int DoResolveHostComplete(int rv);
    int DoAttemptSession();
  
 +  // camchrome: the endpoints to try. For a chain relayed over SOCKS5 UDP there is no local DNS
 +  // result: a single placeholder endpoint stands for the hostname (net/socket/socks5_udp_relay.h).
 +  base::span<const HostResolverEndpointResult> EndpointResults() const;
-+  const std::set<std::string>& DnsAliasResults() const;
++  const base::flat_set<std::string>& DnsAliasResults() const;
 +  std::optional<ResolutionDetails> ResolutionDetailsResult() const;
 +
    void OnResolveHostComplete(int rv);
    void OnSessionAttemptComplete(int rv);
  
-@@ -90,6 +96,9 @@
+@@ -97,6 +104,9 @@
    HostResolverEndpointResult endpoint_result_;
    CompletionOnceCallback callback_;
    std::unique_ptr<HostResolver::ResolveHostRequest> resolve_host_request_;
 +  // camchrome: set instead of `resolve_host_request_` for a SOCKS5 UDP relayed chain.
 +  std::vector<HostResolverEndpointResult> relay_endpoints_;
-+  std::set<std::string> relay_dns_aliases_;
++  base::flat_set<std::string> relay_dns_aliases_;
    base::TimeTicks dns_resolution_start_time_;
    base::TimeTicks dns_resolution_end_time_;
    std::unique_ptr<QuicSessionAttempt> session_attempt_;

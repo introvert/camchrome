@@ -89,5 +89,5 @@ expressed against the fully-applied stack.
 +    // FakeShadowRoot() is kept in element.cc/h so the capability can be re-exposed behind a
 +    // command-line-gated binding, but NO name is published on Element.prototype.
  
-     [RaisesException] Element? closest(DOMString selectors);
-     [RaisesException] boolean matches(DOMString selectors);
+     [Affects=Nothing, RaisesException] Element? closest(DOMString selectors);
+     [Affects=Nothing, RaisesException] boolean matches(DOMString selectors);

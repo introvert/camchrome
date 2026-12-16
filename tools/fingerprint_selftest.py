@@ -392,7 +392,7 @@ async function collectMain(workerUrl) {
     const gz = new Blob(['x']).stream().pipeThrough(new CompressionStream('gzip'));
     o.gzipOs = new Uint8Array(await new Response(gz).arrayBuffer())[9];
   } catch (e) { o.gzipOs = String(e); }
-  // 965/1027: tanh's last bit is the claimed OS's libm's (Scrapfly's inputs).
+  // tanh's last bit: the host libm's up to 158, llvm-libc's on every OS from 159 (Scrapfly's inputs).
   o.tanhOs = [0.7, 0.8, 0.9].map(Math.tanh);
   // 1028: the sign of a runtime NaN, read back through each store path, in the interpreter
   // and in a loop hot enough for the optimizing tiers. 1 = sign set (x86), 0 = clear (ARM).
@@ -927,14 +927,12 @@ def evaluate(a: dict, a_again: dict, b: dict, args, validator: tuple[int, str] |
     want_gzip_os = 3 if args.stock else {"windows": 10, "macos": 19}.get(args.platform, 3)
     rep.add("gzip-header-os-byte-follows-os", "1026", m.get("gzipOs") == want_gzip_os,
             m.get("gzipOs"))
-    # Chrome 150 per OS (Scrapfly): UCRT, Apple libsystem_m (correctly rounded), glibc.
-    tanh_by_os = {"windows": [0.6043677771171635, 0.6640367702678489, 0.7162978701990244],
-                  "macos": [0.6043677771171635, 0.664036770267849, 0.7162978701990245],
-                  "linux": [0.6043677771171636, 0.6640367702678491, 0.7162978701990245]}
-    tanh_os = "linux" if args.stock else args.platform
-    if tanh_os in tanh_by_os:
-        rep.add("tanh-last-bit-follows-os", "965/1027", m.get("tanhOs") == tanh_by_os[tanh_os],
-                m.get("tanhOs"))
+    # Chrome 150-158 per OS (Scrapfly): UCRT, Apple libsystem_m (correctly rounded), glibc;
+    # 965/1027 reproduced them. From 159 V8 computes tanh with the bundled llvm-libc on every
+    # OS (v8/src/base/ieee754.cc), which returns the correctly rounded value, so every Chrome
+    # 159, and every persona, gives the same bits.
+    tanh_159 = [0.6043677771171635, 0.664036770267849, 0.7162978701990245]
+    rep.add("tanh-last-bit-follows-os", "V8 159", m.get("tanhOs") == tanh_159, m.get("tanhOs"))
     # An ARM persona (Apple Silicon Mac, Android phone) stores a runtime NaN with the sign bit
     # clear, as ARM makes it; x86 sets it. The host here is x86-64.
     want_sign = 0 if (not args.stock and args.platform in ("macos", "android")) else 1

@@ -79,7 +79,7 @@ A seed sweep of the Clearcote audit found three readback contradictions, seed-de
     }
 --- a/third_party/blink/renderer/platform/graphics/image_data_buffer.cc
 +++ b/third_party/blink/renderer/platform/graphics/image_data_buffer.cc
-@@ -145,12 +145,9 @@
+@@ -154,12 +154,9 @@
                                    const double& quality,
                                    Vector<unsigned char>* encoded_image,
                                    uint64_t effective_seed) const {
@@ -92,9 +92,9 @@ A seed sweep of the Clearcote audit found three readback contradictions, seed-de
 +  // camchrome (1013): no noise here. toBlob/convertToBlob noise their source once, with the
 +  // per-site seed, when the blob creator is made (canvas_async_blob_creator.cc); this added a
 +  // second layer keyed on seed 0, so toBlob disagreed with toDataURL of the same canvas.
-   return ImageEncoder::Encode(encoded_image, pixmap_, mime_type, quality, effective_seed);
- }
- 
+   std::optional<skhdr::Metadata> hdr_metadata =
+       ImageEncoderUtils::ToSkHdrMetadata(hdr_metadata_);
+   return ImageEncoder::Encode(encoded_image, pixmap_,
 --- a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
 +++ b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
 @@ -4,6 +4,13 @@
@@ -111,7 +111,7 @@ A seed sweep of the Clearcote audit found three readback contradictions, seed-de
  #include "base/location.h"
  #include "base/metrics/histogram_functions.h"
  #include "base/metrics/histogram_macros.h"
-@@ -209,6 +216,28 @@
+@@ -210,6 +217,28 @@
        skia_image_->readPixels(info, pixel, info.minRowBytes(), 0, 0);
      }
  

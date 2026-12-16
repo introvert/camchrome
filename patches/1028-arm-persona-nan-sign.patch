@@ -11,33 +11,95 @@ ARM identity on x86 (cpu-vendor-estimates.patch).
 Where it applies: TypedElementsAccessor::FromScalar (the runtime), CSA StoreElementTypedArray and
 the Float16 narrowing (the builtins and ICs), DataViewSet (Torque), Turboshaft StoreTypedElement
 and StoreDataViewElement (TurboFan). Maglev leaves float typed-array and DataView stores to the
-builtins under such a persona. The flag is read from the command line as 965 reads it, once per
+builtins under such a persona. The flag is read from /proc/self/cmdline (ieee754.cc, which on 158 shared
+965's reader; 965 is gone on 159), once per
 isolate, and the builtins load it through an external reference. mksnapshot warns about, and skips,
 the builtins PGO profile of the store builtins this changes instead of aborting.
 
 Not covered: a NaN WebAssembly stores into its own memory.
 --- a/v8/src/base/ieee754.cc
 +++ b/v8/src/base/ieee754.cc
-@@ -527,6 +527,8 @@
-       if (std::strncmp(v, "windows", 7) == 0 && (v[7] == ' ' || v[7] == '\0')) return 1;
-       // camchrome (1027): 2 for a macOS persona.
-       if (std::strncmp(v, "macos", 5) == 0 && (v[5] == ' ' || v[5] == '\0')) return 2;
-+      // camchrome (1028): 3 for an Android persona (tanh stays the host's).
-+      if (std::strncmp(v, "android", 7) == 0 && (v[7] == ' ' || v[7] == '\0')) return 3;
-       return 0;  // linux / android / anything else -> host libm
-     }
-   }
-@@ -565,6 +567,10 @@
-   return static_cast<double>(std::tanh(static_cast<long double>(x)));
- }
+@@ -21,6 +21,14 @@
  
-+// camchrome (1028)
-+uint8_t cc_arm_nan_flag = 0;
-+int persona_platform_code() { return CcTanhIsWindows(); }
+ #include <cmath>
+ #include <limits>
++// camchrome (1028): the persona read below.
++#include <atomic>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#if defined(__linux__)
++#include <unistd.h>
++#endif
+ 
+ #include "src/base/build_config.h"
+ #include "src/base/macros.h"
+@@ -240,6 +248,65 @@
+ 
+ double tanh(double x) { return LIBC_NAMESPACE::shared::tanh(x); }
+ 
++// ---- camchrome (1028): the persona platform, for the ARM NaN sign ----------
++//
++// V8 builds standalone, so it cannot use base::CommandLine or components/ungoogled; the
++// persona is read from this process's own /proc/self/cmdline instead. Absent, unreadable or
++// unparseable all mean "no persona" (0). (Up to 158, 965 kept this reader for its Windows
++// tanh; 159's V8 computes tanh with the bundled llvm-libc on every OS, so 965 is gone and
++// the reader lives here.)
++namespace {
 +
- double tanh(double x) {
-   const int persona = CcTanhIsWindows();
-   if (persona == 1) return cc_ucrt_tanh(x);
++#if defined(__linux__)
++int CcReadPersonaPlatform() {
++  FILE* f = std::fopen("/proc/self/cmdline", "rb");
++  if (!f) return 0;  // sandboxed or unavailable
++  char buf[8192];
++  size_t n = std::fread(buf, 1, sizeof(buf) - 1, f);
++  std::fclose(f);
++  buf[n] = 0;
++  // argv is NUL-separated in the browser process, but Chrome rewrites the
++  // renderer's process title into argv memory as ONE space-separated string,
++  // so scan the whole blob and stop the value at a space or a NUL.
++  const char kKey[] = "--fingerprint-platform=";
++  const size_t kLen = sizeof(kKey) - 1;
++  if (n >= kLen) {
++    for (size_t i = 0; i + kLen <= n; i++) {
++      if (std::memcmp(buf + i, kKey, kLen) != 0) continue;
++      const char* v = buf + i + kLen;
++      if (std::strncmp(v, "windows", 7) == 0 && (v[7] == ' ' || v[7] == '\0')) return 1;
++      if (std::strncmp(v, "macos", 5) == 0 && (v[5] == ' ' || v[5] == '\0')) return 2;
++      if (std::strncmp(v, "android", 7) == 0 && (v[7] == ' ' || v[7] == '\0')) return 3;
++      return 0;
++    }
++  }
++  return 0;
++}
++#endif
++
++}  // namespace
++
++// Keyed on getpid() so it is re-read after the zygote fork: a magic static
++// would initialise in the zygote, whose command line carries no persona
++// switch, and every forked renderer would inherit that.
++int persona_platform_code() {
++#if defined(__linux__)
++  static std::atomic<int> cached_pid{0};
++  static std::atomic<int> cached_code{0};
++  int pid = static_cast<int>(getpid());
++  if (cached_pid.load(std::memory_order_relaxed) != pid) {
++    cached_code.store(CcReadPersonaPlatform(), std::memory_order_relaxed);
++    cached_pid.store(pid, std::memory_order_relaxed);
++  }
++  return cached_code.load(std::memory_order_relaxed);
++#else
++  return 0;
++#endif
++}
++
++uint8_t cc_arm_nan_flag = 0;
++// --------------------------------------------------------------------------
++
+ }  // namespace ieee754
+ }  // namespace base
+ }  // namespace v8
 --- a/v8/src/base/ieee754.h
 +++ b/v8/src/base/ieee754.h
 @@ -6,6 +6,7 @@
@@ -52,7 +114,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
  // Returns the hyperbolic tangent of |x|, where |x| is given radians.
  V8_BASE_EXPORT double tanh(double x);
  
-+// camchrome (1028): the --fingerprint-platform this process runs under, as 965 reads it:
++// camchrome (1028): the --fingerprint-platform this process runs under, read from /proc:
 +// 1 windows, 2 macos, 3 android, 0 anything else (re-read after a fork).
 +V8_BASE_EXPORT int persona_platform_code();
 +
@@ -78,7 +140,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
  #include <stdlib.h>
  
  #include <algorithm>
-@@ -6197,6 +6199,12 @@
+@@ -6229,6 +6231,12 @@
                     SnapshotData* shared_heap_snapshot_data, bool can_rehash) {
    TRACE_ISOLATE(init);
  
@@ -93,7 +155,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
  #endif  // V8_COMPRESS_POINTERS_IN_SHARED_CAGE
 --- a/v8/src/codegen/external-reference.h
 +++ b/v8/src/codegen/external-reference.h
-@@ -82,6 +82,7 @@
+@@ -80,6 +80,7 @@
    V(abort_with_sandbox_violation, "abort_with_sandbox_violation")              \
    V(address_of_log_or_trace_osr, "v8_flags.log_or_trace_osr")                  \
    V(address_of_builtin_subclassing_flag, "v8_flags.builtin_subclassing")       \
@@ -103,7 +165,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
    V(address_of_enable_experimental_regexp_engine,                              \
 --- a/v8/src/codegen/external-reference.cc
 +++ b/v8/src/codegen/external-reference.cc
-@@ -814,6 +814,11 @@
+@@ -805,6 +805,11 @@
    return ExternalReference(&v8_flags.log_or_trace_osr);
  }
  
@@ -125,7 +187,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
  #include "src/base/numerics/safe_conversions.h"
  #include "src/common/globals.h"
  #include "src/common/message-template.h"
-@@ -4724,16 +4725,22 @@
+@@ -4599,16 +4600,22 @@
    return isolate->factory()->NewNumberFromUint(value);
  }
  
@@ -150,7 +212,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
  }
  
  // static
-@@ -4765,7 +4772,7 @@
+@@ -4640,7 +4647,7 @@
  // static
  template <>
  double TypedElementsAccessor<FLOAT64_ELEMENTS>::FromScalar(double value) {
@@ -161,7 +223,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
  // static
 --- a/v8/src/codegen/code-stub-assembler.h
 +++ b/v8/src/codegen/code-stub-assembler.h
-@@ -3991,6 +3991,10 @@
+@@ -4024,6 +4024,10 @@
    TNode<Uint8T> Int32ToUint8Clamped(TNode<Int32T> int32_value);
    TNode<Uint8T> Float64ToUint8Clamped(TNode<Float64T> float64_value);
  
@@ -174,7 +236,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
                                              ElementsKind elements_kind,
 --- a/v8/src/codegen/code-stub-assembler.cc
 +++ b/v8/src/codegen/code-stub-assembler.cc
-@@ -14421,6 +14421,12 @@
+@@ -14243,6 +14243,12 @@
        "Only Int32T, Float32T, Float64T or object value "
        "types are allowed");
    DCHECK(IsTypedArrayElementsKind(kind));
@@ -187,7 +249,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
    TNode<IntPtrT> offset = ComputeTypedArrayAccessOffset(
        ElementOffsetFromIndex(index, kind, 0), kind);
    // TODO(cbruni): Add OOB check once typed.
-@@ -14428,6 +14434,35 @@
+@@ -14250,6 +14256,35 @@
    StoreNoWriteBarrier(rep, elements, offset, value);
  }
  
@@ -223,7 +285,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
  template <typename TIndex>
  void CodeStubAssembler::StoreElement(TNode<FixedArrayBase> elements,
                                       ElementsKind kind, TNode<TIndex> index,
-@@ -14623,7 +14658,7 @@
+@@ -14445,7 +14480,7 @@
    {
      TNode<Float64T> value =
          LoadObjectField<Float64T>(heap_object, offsetof(HeapNumber, value_));
@@ -268,15 +330,15 @@ Not covered: a NaN WebAssembly stores into its own memory.
            kind == ElementsKind::UINT8_ELEMENTS ||
 --- a/v8/src/compiler/turboshaft/machine-lowering-reducer-inl.h
 +++ b/v8/src/compiler/turboshaft/machine-lowering-reducer-inl.h
-@@ -7,6 +7,7 @@
- 
+@@ -8,6 +8,7 @@
+ #include <bit>
  #include <optional>
  
 +#include "src/base/ieee754.h"  // camchrome (1028)
  #include "src/base/logging.h"
  #include "src/base/strong-alias.h"
  #include "src/codegen/external-reference.h"
-@@ -3277,6 +3278,17 @@
+@@ -3392,6 +3393,17 @@
                                      ExternalArrayType array_type) {
      V<WordPtr> data_ptr = BuildTypedArrayDataPointer(base, external);
  
@@ -324,7 +386,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
      IF (is_little_endian) {
 --- a/v8/src/maglev/maglev-graph-builder.cc
 +++ b/v8/src/maglev/maglev-graph-builder.cc
-@@ -5238,6 +5238,13 @@
+@@ -5113,6 +5113,13 @@
        elements_kind == BIGINT64_ELEMENTS) {
      return {};
    }
@@ -349,7 +411,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
  // Include the non-inl header before the rest of the headers.
  #include <cmath>
  
-@@ -5479,6 +5481,7 @@
+@@ -5433,6 +5435,7 @@
  template <typename BaseT>
  MaybeReduceResult MaglevReducer<BaseT>::TryReduceDataViewPrototypeSetFloat32(
      ValueNode* context, compiler::JSFunctionRef target, CallArguments& args) {
@@ -357,7 +419,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
    return TryBuildStoreDataView<StoreDoubleDataViewElement>(
        args, ExternalArrayType::kExternalFloat32Array, [&](ValueNode* value) {
  #ifdef V8_ENABLE_UNDEFINED_DOUBLE
-@@ -5501,6 +5504,7 @@
+@@ -5455,6 +5458,7 @@
  template <typename BaseT>
  MaybeReduceResult MaglevReducer<BaseT>::TryReduceDataViewPrototypeSetFloat64(
      ValueNode* context, compiler::JSFunctionRef target, CallArguments& args) {
@@ -367,7 +429,7 @@ Not covered: a NaN WebAssembly stores into its own memory.
  #ifdef V8_ENABLE_UNDEFINED_DOUBLE
 --- a/v8/BUILD.gn
 +++ b/v8/BUILD.gn
-@@ -3339,9 +3339,9 @@
+@@ -3354,9 +3354,9 @@
          "--turbo-profiling-input",
          rebase_path(v8_builtins_profiling_log_file, root_build_dir),
  

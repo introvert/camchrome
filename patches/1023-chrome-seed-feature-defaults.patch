@@ -15,32 +15,13 @@ hrefTranslate exists while the translate service is available; without Google AP
 TranslateManager::IsAvailable() is false and inox turns "offer to translate" off by default, so it
 is exposed unless the user turned translation off, as in Chrome.
 
---- a/services/network/public/cpp/features.cc
-+++ b/services/network/public/cpp/features.cc
-@@ -416,7 +416,8 @@
- 
- // https://github.com/patcg-individual-drafts/topics
- // Kill switch for the Topics API.
--BASE_FEATURE(kBrowsingTopics, base::FEATURE_ENABLED_BY_DEFAULT);
-+// camchrome (1023): off, as Google's variations seed sets it in every Chrome.
-+BASE_FEATURE(kBrowsingTopics, base::FEATURE_DISABLED_BY_DEFAULT);
- 
- 
- BASE_FEATURE(kIncreaseCookieAccessCacheSize, base::FEATURE_ENABLED_BY_DEFAULT);
---- a/components/attribution_reporting/features.cc
-+++ b/components/attribution_reporting/features.cc
-@@ -9,6 +9,7 @@
- namespace attribution_reporting::features {
- 
- // Controls whether the Conversion Measurement API infrastructure is enabled.
--BASE_FEATURE(kConversionMeasurement, base::FEATURE_ENABLED_BY_DEFAULT);
-+// camchrome (1023): off, as Google's variations seed sets it in every Chrome.
-+BASE_FEATURE(kConversionMeasurement, base::FEATURE_DISABLED_BY_DEFAULT);
- 
- }  // namespace attribution_reporting::features
+On 159 Chromium itself turned Topics (kBrowsingTopics, TopicsAPI) and Attribution Reporting
+(kConversionMeasurement, AttributionReporting) off by default, so those hunks are gone; Fenced
+Frames and GlobalPrivacyControlApi still need them.
+
 --- a/third_party/blink/common/features.cc
 +++ b/third_party/blink/common/features.cc
-@@ -682,7 +682,8 @@
+@@ -688,7 +688,8 @@
  // this feature does not automatically expose this element to the web, it only
  // allows the element to be enabled by the runtime enabled feature, for origin
  // trials.
@@ -52,16 +33,7 @@ is exposed unless the user turned translation off, as in Chrome.
  // subframes. This requires opt-in both from the cross-origin subframe that is
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -769,7 +769,7 @@
-     },
-     {
-       name: "AttributionReporting",
--      status: "stable",
-+      // camchrome (1023): off, as Google's variations seed sets it in every Chrome.
-       base_feature: "none",
-       public: true,
-     },
-@@ -3673,7 +3673,10 @@
+@@ -3692,7 +3692,10 @@
      },
      {
        // Gates the navigator.globalPrivacyControl JavaScript API.
@@ -72,18 +44,9 @@ is exposed unless the user turned translation off, as in Chrome.
        status: "experimental",
      },
      {
-@@ -6943,7 +6946,7 @@
-       name: "TopicsAPI",
-       base_feature: "none",
-       public: true,
--      status: "stable",
-+      // camchrome (1023): off, as Google's variations seed sets it in every Chrome.
-     },
-     // This feature allows touch dragging and a context menu to occur
-     // simultaneously, with the assumption that the menu is non-modal.  Without
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -205,6 +205,7 @@
+@@ -209,6 +209,7 @@
  #include "chrome/browser/task_manager/task_manager_interface.h"
  #include "chrome/browser/tracing/chrome_tracing_delegate.h"
  #include "chrome/browser/translate/translate_service.h"
@@ -91,7 +54,7 @@ is exposed unless the user turned translation off, as in Chrome.
  #include "chrome/browser/ui/blocked_content/blocked_window_params.h"
  #include "chrome/browser/ui/blocked_content/chrome_popup_navigation_delegate.h"
  #include "chrome/browser/ui/color/chrome_color_id.h"
-@@ -5088,7 +5089,14 @@
+@@ -5113,7 +5114,14 @@
    web_prefs->root_scrollbar_theme_color =
        GetRootScrollbarThemeColor(web_contents);
  

@@ -2,12 +2,11 @@ diff --git a/third_party/blink/renderer/core/frame/navigator_language.cc b/third
 index 4bb64aa..e304de4 100644
 --- a/third_party/blink/renderer/core/frame/navigator_language.cc
 +++ b/third_party/blink/renderer/core/frame/navigator_language.cc
-@@ -4,10 +4,14 @@
+@@ -4,9 +4,13 @@
  
  #include "third_party/blink/renderer/core/frame/navigator_language.h"
  
 +#include "third_party/blink/renderer/core/inspector/locale_controller.h"
- #include "services/network/public/cpp/features.h"
 +#include "third_party/blink/renderer/core/execution_context/execution_context.h"
  #include "third_party/blink/renderer/core/probe/core_probes.h"
  #include "third_party/blink/renderer/platform/language.h"
@@ -17,8 +16,8 @@ index 4bb64aa..e304de4 100644
  
  namespace blink {
  
-@@ -65,6 +69,25 @@
-   languages_ = ParseAndSanitize(languages);
+@@ -60,6 +64,25 @@
+   languages_.clear();
  }
  
 +namespace {
@@ -43,7 +42,7 @@ index 4bb64aa..e304de4 100644
  void NavigatorLanguage::EnsureUpdatedLanguage() {
    String accept_languages_override;
    probe::ApplyAcceptLanguageOverride(execution_context_,
-@@ -77,6 +100,7 @@
+@@ -72,12 +95,14 @@
      // Mark the language as dirty, so that if the override is removed, the
      // language will be updated.
      languages_dirty_ = true;
@@ -51,9 +50,8 @@ index 4bb64aa..e304de4 100644
      return;
    }
  
-@@ -89,6 +113,7 @@
-       languages_ = Vector<String>({languages_.front()});
-     }
+   if (languages_dirty_) {
+     languages_ = ParseAndSanitize(GetAcceptLanguages());
      languages_dirty_ = false;
 +    AlignIcuDefaultLocale(execution_context_, languages_);
    }

@@ -40,10 +40,10 @@ resolve, and "C:/x" parses as a URL scheme. Use a Linux or Android persona on a 
  
 +#include "components/ungoogled/persona_profile.h"
 +
+ #include "base/no_destructor.h"
  #include "build/build_config.h"
  #include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
- #include "third_party/blink/public/resources/grit/blink_resources.h"
-@@ -78,6 +80,13 @@
+@@ -79,6 +81,13 @@
  
  namespace blink {
  
@@ -57,8 +57,8 @@ resolve, and "C:/x" parses as a URL scheme. Use a Linux or Android persona on a 
  using mojom::blink::FormControlType;
  
  namespace {
-@@ -654,6 +663,9 @@
-                  ? GetAccentColorText(theme_info)
+@@ -664,6 +673,9 @@
+                  ? GetAccentColorText(GetAccentColorOrDefault(theme_info))
                   : Color();
      case CSSValueID::kActivetext:
 +      // camchrome (1007): on Windows ActiveText is the system hotlight colour.
@@ -67,7 +67,7 @@ resolve, and "C:/x" parses as a URL scheme. Use a Linux or Android persona on a 
        return Color::FromRGBA32(0xFFFF0000);
      case CSSValueID::kButtonborder:
      // The following system colors were deprecated to default to ButtonBorder.
-@@ -789,7 +801,9 @@
+@@ -799,7 +811,9 @@
    switch (css_value_id) {
      case CSSValueID::kActivetext:
        system_theme_color =
@@ -80,15 +80,15 @@ resolve, and "C:/x" parses as a URL scheme. Use a Linux or Android persona on a 
      case CSSValueID::kButtonhighlight:
 --- a/third_party/blink/renderer/core/layout/layout_theme_linux.cc
 +++ b/third_party/blink/renderer/core/layout/layout_theme_linux.cc
-@@ -4,6 +4,7 @@
- 
+@@ -5,6 +5,7 @@
  #include "third_party/blink/renderer/core/layout/layout_theme_linux.h"
  
+ #include "base/no_destructor.h"
 +#include "components/ungoogled/persona_profile.h"
  #include "third_party/blink/public/resources/grit/blink_resources.h"
  #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
  #include "third_party/blink/renderer/platform/data_resource_helper.h"
-@@ -20,6 +21,24 @@
+@@ -22,6 +23,24 @@
  }
  
  String LayoutThemeLinux::ExtraDefaultStyleSheet() {
@@ -115,7 +115,7 @@ resolve, and "C:/x" parses as a URL scheme. Use a Linux or Android persona on a 
         UncompressResourceAsASCIIString(IDR_UASTYLE_THEME_CHROMIUM_LINUX_CSS)});
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
-@@ -1233,6 +1233,17 @@
+@@ -1249,6 +1249,17 @@
    }
  #endif
  
@@ -135,7 +135,7 @@ resolve, and "C:/x" parses as a URL scheme. Use a Linux or Android persona on a 
  #endif
 --- a/content/child/runtime_features.cc
 +++ b/content/child/runtime_features.cc
-@@ -456,6 +456,21 @@
+@@ -467,6 +467,21 @@
      WebRuntimeFeatures::EnableOverlayScrollbars(true);
      WebRuntimeFeatures::EnableFluentScrollbars(false);
    }

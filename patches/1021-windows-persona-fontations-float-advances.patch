@@ -8,7 +8,7 @@ ppem == unitsPerEm, a scale of exactly 1, and scaled to the size in float. Unhin
 
 --- a/third_party/skia/src/ports/SkTypeface_fontations.cpp
 +++ b/third_party/skia/src/ports/SkTypeface_fontations.cpp
-@@ -36,6 +36,14 @@
+@@ -37,6 +37,14 @@
      }();
      return kLevels;
  }
@@ -23,10 +23,10 @@ ppem == unitsPerEm, a scale of exactly 1, and scaled to the size in float. Unhin
  }  // namespace
  
  namespace {
-@@ -599,6 +607,21 @@
+@@ -603,6 +611,21 @@
          float x_advance = 0.0f;
          x_advance = fontations_ffi::unhinted_advance_width_or_zero(
-                 fBridgeFontRef, fScale.y(), fBridgeNormalizedCoords, glyph.getGlyphID());
+                 *fBridgeFontRef, fScale.y(), *fBridgeNormalizedCoords, glyph.getGlyphID());
 +        // camchrome (1021): advances as DirectWrite computes them, from design units scaled by
 +        // the exact float size. Read at ppem == unitsPerEm (a scale of exactly 1) and scaled
 +        // here, so the font size reaches the advance without passing through a fixed-point
@@ -34,11 +34,11 @@ ppem == unitsPerEm, a scale of exactly 1, and scaled to the size in float. Unhin
 +        // step, as on Windows. Set by the browser for a Windows persona
 +        // (CAMCHROME_FT_FLOAT_ADVANCES); unhinted metrics only.
 +        if (doLinearMetrics && CamchromeFloatAdvances()) {
-+            const uint16_t upem = fontations_ffi::units_per_em_or_zero(fBridgeFontRef);
++            const uint16_t upem = fontations_ffi::units_per_em_or_zero(*fBridgeFontRef);
 +            if (upem > 0) {
 +                x_advance = fontations_ffi::unhinted_advance_width_or_zero(
-+                                    fBridgeFontRef, static_cast<float>(upem),
-+                                    fBridgeNormalizedCoords, glyph.getGlyphID()) *
++                                    *fBridgeFontRef, static_cast<float>(upem),
++                                    *fBridgeNormalizedCoords, glyph.getGlyphID()) *
 +                            (fScale.y() / static_cast<float>(upem));
 +            }
 +        }

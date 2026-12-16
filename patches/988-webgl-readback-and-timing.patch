@@ -66,8 +66,8 @@ index 9d86732cb5..ab5f03987a 100644
  #include "base/compiler_specific.h"
  #include "base/feature_list.h"
  #include "base/memory/scoped_refptr.h"
-@@ -4429,6 +4430,40 @@
-                             webgl_angle_implementation);
+@@ -4492,6 +4493,40 @@
+                                 context_type_ == Platform::kWebGL2ContextType));
  }
  
 +namespace {
@@ -107,7 +107,7 @@ index 9d86732cb5..ab5f03987a 100644
  ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
                                                      GLenum pname) {
    if (isContextLost())
-@@ -4468,6 +4503,19 @@
+@@ -4531,6 +4566,19 @@
          break;
      }
    }
@@ -127,7 +127,7 @@ index 9d86732cb5..ab5f03987a 100644
    switch (pname) {
      case GL_ACTIVE_TEXTURE:
        return GetUnsignedIntParameter(script_state, pname);
-@@ -6096,48 +6144,61 @@
+@@ -6159,48 +6207,61 @@
        }
      }
  
@@ -231,7 +231,7 @@ index 9d86732cb5..ab5f03987a 100644
  void WebGLRenderingContextBase::RenderbufferStorageImpl(
 --- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h
 +++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h
-@@ -1952,6 +1952,18 @@
+@@ -1955,6 +1955,18 @@
                          DOMArrayBufferView* pixels,
                          int64_t offset);
  
@@ -309,7 +309,7 @@ index 9d86732cb5..ab5f03987a 100644
      // exits of one drawing buffer disagree.
 --- a/third_party/blink/renderer/platform/graphics/static_bitmap_image.h
 +++ b/third_party/blink/renderer/platform/graphics/static_bitmap_image.h
-@@ -46,7 +46,11 @@
+@@ -50,7 +50,11 @@
                                           int srcX,
                                           int srcY,
                                           uint64_t effective_seed,
