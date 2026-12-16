@@ -7,13 +7,14 @@ made from the entry. Numbers in parentheses are patch numbers (`patches/series`)
 ## 159.0.8154.58-camchrome.1 (unreleased)
 
 ungoogled-chromium 159.0.8154.58-1, Windows overlay 159.0.8154.58-1.1 (macOS overlay pinned to
-159.0.8154.58-1.1 too). Not built yet: the patch series is rebased and applies in order to a fresh
-159 tree, and the build and the release check below are still to do.
+159.0.8154.58-1.1 too). Not released yet: the patch series is rebased, applies in order to a fresh
+159 tree, and every patched translation unit compiles (CI "compile linux-x64"); the full build
+and the release check below are still to do.
 
 ### Fixed
 - **Base moved to Chromium 159** (from 158.0.8127.107). Personas now claim 159, one major behind
   Chrome stable on Windows and macOS (160) and the same major as Linux stable (159.0.8154.107).
-  Of 105 patches, 84 apply unchanged, 19 were refreshed for 159 and 2 were dropped. Verified by
+  Of 105 patches, 82 apply unchanged, 21 were refreshed for 159 and 2 were dropped. Verified by
   `scripts/01-apply-patches.sh` on a fresh 159.0.8154.58 tree (base, overlay, then every series
   patch, with no fuzz).
 - **Refreshed for upstream changes** (same behaviour intended, new code shape):
@@ -28,6 +29,7 @@ ungoogled-chromium 159.0.8154.58-1, Windows overlay 159.0.8154.58-1.1 (macOS ove
   - 991: the relay-placeholder answer runs before the new concurrent-DNS-request cap.
   - 1013, 1021, 092, 200, 1007: context-only refreshes (new includes, fontations bridge refs now
     dereferenced).
+  - 040, 977: `FontFaceCreationType` is a scoped enum now (`FontFaceCreationType::kFamily`).
   - 050, 130, 140, 960, 988, 995, 1005: regenerated so they apply without fuzz.
 - **965 and 1027 dropped.** V8 159 computes `Math.tanh` with the bundled llvm-libc on every OS
   instead of the host libm (`v8/src/base/ieee754.cc`), so stock Chrome 159 returns the same bits
@@ -49,8 +51,8 @@ ungoogled-chromium 159.0.8154.58-1, Windows overlay 159.0.8154.58-1.1 (macOS ove
 
 ### Still open
 - Build x64 (`ARGS_FILE=config/args.linux.gn scripts/docker-linux-build.sh x64`) on a fresh
-  Docker volume, so `01-apply-patches.sh` runs the new series. Nothing here was compiled; the
-  refreshed hunks in 060, 148, 990 and 1028 are the most likely to need a compile fix.
+  Docker volume, so `01-apply-patches.sh` runs the new series. Only the patched translation
+  units were compiled, not linked or run.
 - Run the release check against 158.0.8127.107-camchrome.2, and `render_compare.py`,
   `fingerprint_selftest.py --stock` and `tls_compare.py` against Chrome for Testing 159.
 - The Clearcote audit's "Math.tanh rounds the way the claimed OS's libm rounds" was written for
