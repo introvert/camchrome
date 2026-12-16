@@ -469,6 +469,6 @@ index 5610e092f3..6b904beaa8 100644
 -  if ((command_line->HasSwitch(switches::kFingerprint) ||
 -       command_line->HasSwitch(switches::kFingerprintProfile)) &&
 +  if (ungoogled::PersonaActive() &&
-       creation_params.CreationType() == kCreateFontByFamily &&
+       creation_params.CreationType() == FontFaceCreationType::kFamily &&
        alternate_font_name != AlternateFontName::kLastResort) {
  
