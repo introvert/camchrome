@@ -35,7 +35,8 @@ ungoogled-chromium 159.0.8154.58-1, Windows overlay 159.0.8154.58-1.1 (macOS ove
   from the 159 tree, gives `tanh(0.7, 0.8, 0.9) = 0.6043677771171635, 0.664036770267849,
   0.7162978701990245` (the correctly rounded values, same with and without FMA).
   `fingerprint_selftest`'s `tanh-last-bit-follows-os` now expects those for every persona and
-  for stock.
+  for stock on a 159 engine, and the per-OS libm bits on 158 and older (picked by the engine's
+  major), so it also holds on the 158 release and on the CI's stock Chrome.
 - **1028** keeps working without 965: it now carries the `/proc/self/cmdline` persona read
   (re-read after the zygote fork) that it used to share with 965.
 - **1023:** Chromium 159 turned Topics and Attribution Reporting off by default itself, so those
