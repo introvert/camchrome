@@ -1,6 +1,6 @@
 --- a/third_party/blink/renderer/core/dom/document.cc
 +++ b/third_party/blink/renderer/core/dom/document.cc
-@@ -1061,11 +1061,6 @@
+@@ -1062,11 +1062,6 @@
        data_(MakeGarbageCollected<DocumentData>(GetExecutionContext())) {
    TRACE_EVENT("blink", "Document::Document", perfetto::Flow::FromPointer(this));
    DCHECK(agent_);
@@ -12,7 +12,7 @@
    if (base::FeatureList::IsEnabled(features::kDelayAsyncScriptExecution) &&
        features::kDelayAsyncScriptExecutionDelayByDefaultParam.Get()) {
      script_runner_delayer_->Activate();
-@@ -1195,14 +1190,6 @@
+@@ -1196,14 +1191,6 @@
    return Position::BeforeNode(*shadow_host);
  }
  
@@ -52,7 +52,7 @@
    // - ScriptSchedulingType::kInOrder
 --- a/third_party/blink/renderer/core/dom/element.cc
 +++ b/third_party/blink/renderer/core/dom/element.cc
-@@ -3546,9 +3546,6 @@
+@@ -3572,9 +3572,6 @@
    }
    Vector<gfx::RectF> result;
    for (auto& quad : quads) {
@@ -62,7 +62,7 @@
      result.emplace_back(quad.BoundingBox());
    }
    return result;
-@@ -3578,9 +3575,6 @@
+@@ -3604,9 +3601,6 @@
    DCHECK(element_layout_object);
    GetDocument().AdjustRectForScrollAndAbsoluteZoom(result,
                                                     *element_layout_object);
@@ -72,7 +72,7 @@
    return result;
  }
  
-@@ -8231,6 +8225,11 @@
+@@ -8292,6 +8286,11 @@
    return root && root->GetMode() == ShadowRootMode::kOpen ? root : nullptr;
  }
  

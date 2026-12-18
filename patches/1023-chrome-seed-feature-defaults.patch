@@ -19,31 +19,6 @@ On 159 Chromium itself turned Topics (kBrowsingTopics, TopicsAPI) and Attributio
 (kConversionMeasurement, AttributionReporting) off by default, so those hunks are gone; Fenced
 Frames and GlobalPrivacyControlApi still need them.
 
---- a/third_party/blink/common/features.cc
-+++ b/third_party/blink/common/features.cc
-@@ -688,7 +688,8 @@
- // this feature does not automatically expose this element to the web, it only
- // allows the element to be enabled by the runtime enabled feature, for origin
- // trials.
--BASE_FEATURE(kFencedFrames, base::FEATURE_ENABLED_BY_DEFAULT);
-+// camchrome (1023): off, as Google's variations seed sets it in every Chrome.
-+BASE_FEATURE(kFencedFrames, base::FEATURE_DISABLED_BY_DEFAULT);
- 
- // Enable sending event-level reports through reportEvent() in cross-origin
- // subframes. This requires opt-in both from the cross-origin subframe that is
---- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
-+++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -3692,7 +3692,10 @@
-     },
-     {
-       // Gates the navigator.globalPrivacyControl JavaScript API.
-+      // camchrome (1023): on, as Google's variations seed (UniversalOptOutSettings) sets it.
-       name: "GlobalPrivacyControlApi",
-+      status: "stable",
-+      base_feature_status: "enabled",
-       status: "experimental",
-     },
-     {
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -209,6 +209,7 @@
@@ -54,7 +29,7 @@ Frames and GlobalPrivacyControlApi still need them.
  #include "chrome/browser/ui/blocked_content/blocked_window_params.h"
  #include "chrome/browser/ui/blocked_content/chrome_popup_navigation_delegate.h"
  #include "chrome/browser/ui/color/chrome_color_id.h"
-@@ -5113,7 +5114,14 @@
+@@ -5115,7 +5116,14 @@
    web_prefs->root_scrollbar_theme_color =
        GetRootScrollbarThemeColor(web_contents);
  
@@ -70,3 +45,28 @@ Frames and GlobalPrivacyControlApi still need them.
  
    std::optional<ui::CaptionStyle> style =
        captions::GetCaptionStyleFromUserSettings(prefs,
+--- a/third_party/blink/common/features.cc
++++ b/third_party/blink/common/features.cc
+@@ -688,7 +688,8 @@
+ // this feature does not automatically expose this element to the web, it only
+ // allows the element to be enabled by the runtime enabled feature, for origin
+ // trials.
+-BASE_FEATURE(kFencedFrames, base::FEATURE_ENABLED_BY_DEFAULT);
++// camchrome (1023): off, as Google's variations seed sets it in every Chrome.
++BASE_FEATURE(kFencedFrames, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+ // Enable sending event-level reports through reportEvent() in cross-origin
+ // subframes. This requires opt-in both from the cross-origin subframe that is
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -3708,7 +3708,10 @@
+     },
+     {
+       // Gates the navigator.globalPrivacyControl JavaScript API.
++      // camchrome (1023): on, as Google's variations seed (UniversalOptOutSettings) sets it.
+       name: "GlobalPrivacyControlApi",
++      status: "stable",
++      base_feature_status: "enabled",
+       status: "experimental",
+     },
+     {

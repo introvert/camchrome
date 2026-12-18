@@ -35,7 +35,7 @@ index a08f63edaa..d91a3d4e70 100644
  #include <algorithm>
  #include <atomic>
  #include <limits>
-@@ -3873,6 +3876,21 @@
+@@ -3879,6 +3882,21 @@
        *base::CommandLine::ForCurrentProcess();
    PropagateBrowserCommandLineToRenderer(browser_command_line, command_line);
  

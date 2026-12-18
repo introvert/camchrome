@@ -72,7 +72,7 @@ index 74dba0892c..fe3ea573b3 100644
      "socket/socks5_udp_socket.cc",
      "socket/socks5_udp_socket.h",
      "socket/socks_client_socket.cc",
-@@ -4608,3 +4610,14 @@
+@@ -4609,3 +4611,14 @@
      "//base",
    ]
  }

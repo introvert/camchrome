@@ -12,7 +12,7 @@ Found by tools/render_compare.py (reddit and bot.sannysoft.com have no viewport 
 
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -4749,6 +4749,15 @@
+@@ -4776,6 +4776,15 @@
      web_prefs->shrinks_viewport_contents_to_fit = true;
      web_prefs->main_frame_resizes_are_orientation_changes = true;
      web_prefs->double_tap_to_zoom_enabled = true;

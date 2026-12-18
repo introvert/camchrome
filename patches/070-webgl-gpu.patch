@@ -352,7 +352,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
  // TODO(kainino): Change outByteLength to GLuint and change the associated
  // range checking (and all uses) - overflow becomes possible in cases below
  bool ValidateSubSourceAndGetData(DOMArrayBufferView* view,
-@@ -659,6 +698,35 @@
+@@ -665,6 +704,35 @@
        auto values = base::HeapArray<GLint>::WithSize(length);
        ContextGL()->GetInternalformativ(target, internalformat, GL_SAMPLES,
                                         length, values.data());
@@ -388,7 +388,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
        return WebGLAny(script_state, DOMInt32Array::Create(values));
      }
      default:
-@@ -4834,10 +4902,99 @@
+@@ -4843,10 +4911,99 @@
    }
  }
  
@@ -488,7 +488,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    switch (pname) {
      case GL_SHADING_LANGUAGE_VERSION: {
        return WebGLAny(
-@@ -4861,21 +5018,39 @@
+@@ -4870,21 +5027,39 @@
      case GL_FRAGMENT_SHADER_DERIVATIVE_HINT:
        return GetUnsignedIntParameter(script_state, pname);
      case GL_MAX_3D_TEXTURE_SIZE:
@@ -533,7 +533,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_MAX_ELEMENT_INDEX:
        return GetInt64Parameter(script_state, pname);
      case GL_MAX_ELEMENTS_INDICES:
-@@ -4883,19 +5058,35 @@
+@@ -4892,19 +5067,35 @@
      case GL_MAX_ELEMENTS_VERTICES:
        return GetIntParameter(script_state, pname);
      case GL_MAX_FRAGMENT_INPUT_COMPONENTS:
@@ -574,7 +574,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS:
        return GetIntParameter(script_state, pname);
      case GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS:
-@@ -4905,15 +5096,27 @@
+@@ -4914,15 +5105,27 @@
      case GL_MAX_UNIFORM_BLOCK_SIZE:
        return GetInt64Parameter(script_state, pname);
      case GL_MAX_UNIFORM_BUFFER_BINDINGS:
@@ -882,7 +882,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    if (mask &
        ~(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)) {
      SynthesizeGLError(GL_INVALID_VALUE, "clear", "invalid mask");
-@@ -3114,9 +3279,51 @@
+@@ -3111,9 +3276,51 @@
    clear_color_[1] = g;
    clear_color_[2] = b;
    clear_color_[3] = a;
@@ -934,7 +934,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
  void WebGLRenderingContextBase::clearDepth(GLfloat depth) {
    if (isContextLost())
      return;
-@@ -3147,6 +3354,10 @@
+@@ -3144,6 +3351,10 @@
  void WebGLRenderingContextBase::compileShader(WebGLShader* shader) {
    if (!ValidateWebGLProgramOrShader("compileShader", shader))
      return;
@@ -945,7 +945,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    ContextGL()->CompileShader(ObjectOrZero(shader));
  }
  
-@@ -3308,6 +3519,10 @@
+@@ -3305,6 +3516,10 @@
  WebGLBuffer* WebGLRenderingContextBase::createBuffer() {
    auto* buffer = MakeGarbageCollected<WebGLBuffer>(this);
    buffers_.insert(buffer);
@@ -956,7 +956,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    return buffer;
  }
  
-@@ -3316,11 +3531,21 @@
+@@ -3313,11 +3528,21 @@
  }
  
  WebGLTexture* WebGLRenderingContextBase::createTexture() {
@@ -980,7 +980,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
  }
  
  WebGLRenderbuffer* WebGLRenderingContextBase::createRenderbuffer() {
-@@ -3340,7 +3565,16 @@
+@@ -3337,7 +3562,16 @@
      return nullptr;
    }
  
@@ -998,7 +998,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
  }
  
  void WebGLRenderingContextBase::cullFace(GLenum mode) {
-@@ -3614,6 +3848,10 @@
+@@ -3611,6 +3845,10 @@
    if (!ValidateDrawArrays("drawArrays"))
      return;
  
@@ -1009,7 +1009,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    DrawWrapper("drawArrays", CanvasPerformanceMonitor::DrawType::kDrawArrays,
                [&]() { ContextGL()->DrawArrays(mode, first, count); });
  }
-@@ -3625,6 +3863,11 @@
+@@ -3622,6 +3860,11 @@
    if (!ValidateDrawElements("drawElements", type, offset))
      return;
  
@@ -1021,7 +1021,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    DrawWrapper("drawElements", CanvasPerformanceMonitor::DrawType::kDrawElements,
                [&]() {
                  ContextGL()->DrawElements(
-@@ -3694,6 +3937,10 @@
+@@ -3691,6 +3934,10 @@
    }
  
    bound_vertex_array_object_->SetAttribEnabled(index, true);
@@ -1032,7 +1032,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    ContextGL()->EnableVertexAttribArray(index);
  }
  
-@@ -3803,6 +4050,10 @@
+@@ -3800,6 +4047,10 @@
    MaybeEndPixelLocalStorageImplicit();
    if (!ValidateTextureBinding("generateMipmap", target))
      return;
@@ -1043,7 +1043,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    ContextGL()->GenerateMipmap(target);
  }
  
-@@ -4150,17 +4401,60 @@
+@@ -4147,17 +4398,60 @@
    if (isContextLost())
      return ScriptValue::CreateNull(script_state->GetIsolate());
    const int kIntZero = 0;
@@ -1109,7 +1109,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_ARRAY_BUFFER_BINDING:
        return WebGLAny(script_state, bound_array_buffer_.Get());
      case GL_BLEND:
-@@ -4180,7 +4474,8 @@
+@@ -4177,7 +4471,8 @@
      case GL_BLEND_SRC_RGB:
        return GetUnsignedIntParameter(script_state, pname);
      case GL_BLUE_BITS:
@@ -1119,7 +1119,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_COLOR_CLEAR_VALUE:
        return GetWebGLFloatArrayParameter(script_state, pname);
      case GL_COLOR_WRITEMASK:
-@@ -4197,7 +4492,8 @@
+@@ -4194,7 +4489,8 @@
      case GL_DEPTH_BITS:
        if (!framebuffer_binding_ && !CreationAttributes().depth)
          return WebGLAny(script_state, kIntZero);
@@ -1129,7 +1129,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_DEPTH_CLEAR_VALUE:
        return GetFloatParameter(script_state, pname);
      case GL_DEPTH_FUNC:
-@@ -4220,7 +4516,8 @@
+@@ -4217,7 +4513,8 @@
      case GL_GENERATE_MIPMAP_HINT:
        return GetUnsignedIntParameter(script_state, pname);
      case GL_GREEN_BITS:
@@ -1139,7 +1139,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_IMPLEMENTATION_COLOR_READ_FORMAT:
        return GetIntParameter(script_state, pname);
      case GL_IMPLEMENTATION_COLOR_READ_TYPE:
-@@ -4228,27 +4525,89 @@
+@@ -4225,27 +4522,89 @@
      case GL_LINE_WIDTH:
        return GetFloatParameter(script_state, pname);
      case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS:
@@ -1239,7 +1239,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_PACK_ALIGNMENT:
        return GetIntParameter(script_state, pname);
      case GL_POLYGON_OFFSET_FACTOR:
-@@ -4258,7 +4617,8 @@
+@@ -4255,7 +4614,8 @@
      case GL_POLYGON_OFFSET_UNITS:
        return GetFloatParameter(script_state, pname);
      case GL_RED_BITS:
@@ -1249,7 +1249,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_RENDERBUFFER_BINDING:
        return WebGLAny(script_state, renderbuffer_binding_.Get());
      case GL_RENDERER:
-@@ -4266,7 +4626,8 @@
+@@ -4263,7 +4623,8 @@
      case GL_SAMPLE_ALPHA_TO_COVERAGE:
        return GetBooleanParameter(script_state, pname);
      case GL_SAMPLE_BUFFERS:
@@ -1259,7 +1259,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_SAMPLE_COVERAGE:
        return GetBooleanParameter(script_state, pname);
      case GL_SAMPLE_COVERAGE_INVERT:
-@@ -4274,7 +4635,8 @@
+@@ -4271,7 +4632,8 @@
      case GL_SAMPLE_COVERAGE_VALUE:
        return GetFloatParameter(script_state, pname);
      case GL_SAMPLES:
@@ -1269,7 +1269,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_SCISSOR_BOX:
        return GetWebGLIntArrayParameter(script_state, pname);
      case GL_SCISSOR_TEST:
-@@ -4302,7 +4664,8 @@
+@@ -4299,7 +4661,8 @@
      case GL_STENCIL_BITS:
        if (!framebuffer_binding_ && !CreationAttributes().stencil)
          return WebGLAny(script_state, kIntZero);
@@ -1279,7 +1279,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_STENCIL_CLEAR_VALUE:
        return GetIntParameter(script_state, pname);
      case GL_STENCIL_FAIL:
-@@ -4322,7 +4685,8 @@
+@@ -4319,7 +4682,8 @@
      case GL_STENCIL_WRITEMASK:
        return GetUnsignedIntParameter(script_state, pname);
      case GL_SUBPIXEL_BITS:
@@ -1289,7 +1289,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
      case GL_TEXTURE_BINDING_2D:
        return WebGLAny(
            script_state,
-@@ -4358,6 +4722,30 @@
+@@ -4355,6 +4719,30 @@
        return ScriptValue::CreateNull(script_state->GetIsolate());
      case WebGLDebugRendererInfo::kUnmaskedRendererWebgl:
        if (ExtensionEnabled(kWebGLDebugRendererInfoName)) {
@@ -1320,7 +1320,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
          if (base::FeatureList::IsEnabled(blink::features::kSpoofWebGLInfo))
            return WebGLAny(script_state, String(blink::features::kSpoofWebGLRendererParam.Get()));
          return WebGLAny(script_state,
-@@ -4369,6 +4757,19 @@
+@@ -4366,6 +4754,19 @@
        return ScriptValue::CreateNull(script_state->GetIsolate());
      case WebGLDebugRendererInfo::kUnmaskedVendorWebgl:
        if (ExtensionEnabled(kWebGLDebugRendererInfoName)) {
@@ -1340,7 +1340,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
          if (base::FeatureList::IsEnabled(blink::features::kSpoofWebGLInfo))
            return WebGLAny(script_state, String(blink::features::kSpoofWebGLVendorParam.Get()));
          return WebGLAny(script_state,
-@@ -4390,8 +4791,17 @@
+@@ -4387,8 +4788,17 @@
        return ScriptValue::CreateNull(script_state->GetIsolate());
      case GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT:  // EXT_texture_filter_anisotropic
        if (ExtensionEnabled(kEXTTextureFilterAnisotropicName)) {
@@ -1360,7 +1360,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
        }
        SynthesizeGLError(
            GL_INVALID_ENUM, "getParameter",
-@@ -4668,6 +5078,32 @@
+@@ -4665,6 +5075,32 @@
        return nullptr;
    }
  
@@ -1393,7 +1393,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    GLint range[2] = {0, 0};
    GLint precision = 0;
    ContextGL()->GetShaderPrecisionFormat(shader_type, precision_type, range,
-@@ -4696,6 +5132,15 @@
+@@ -4693,6 +5129,15 @@
      }
    }
  
@@ -1409,7 +1409,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    return result;
  }
  
-@@ -5009,7 +5454,19 @@
+@@ -5006,7 +5451,19 @@
        ObjectOrZero(program), name.Utf8().c_str());
    if (uniform_location == -1)
      return nullptr;
@@ -1430,7 +1430,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
  }
  
  ScriptValue WebGLRenderingContextBase::getVertexAttrib(
-@@ -5229,6 +5686,10 @@
+@@ -5226,6 +5683,10 @@
      return;
    }
  
@@ -1441,7 +1441,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    GLuint query = 0u;
    if (ExtensionEnabled(kKHRParallelShaderCompileName)) {
      ContextGL()->GenQueriesEXT(1, &query);
-@@ -5519,6 +5980,65 @@
+@@ -5507,6 +5968,65 @@
        return;
      }
      ContextGL()->ReadPixels(x, y, width, height, format, type, data);
@@ -1507,7 +1507,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    }
  }
  
-@@ -5630,6 +6150,10 @@
+@@ -5618,6 +6138,10 @@
      return;
    String ascii_string = ReplaceNonASCII(string).Result();
    shader->SetSource(string);
@@ -1518,7 +1518,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    DCHECK(ascii_string.Is8Bit() && ascii_string.ContainsOnlyAsciiOrEmpty());
    const GLchar* shader_data = base::as_chars(ascii_string.Span8()).data();
    const GLint shader_length = ascii_string.length();
-@@ -5932,6 +6456,11 @@
+@@ -5920,6 +6444,11 @@
                                   params.type, pixels);
        break;
    }
@@ -1530,7 +1530,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
  }
  
  void WebGLRenderingContextBase::TexImageStaticBitmapImage(
-@@ -6213,6 +6742,33 @@
+@@ -6201,6 +6730,33 @@
      return;
    }
  
@@ -1564,7 +1564,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    ScopedUnpackParametersResetRestore temporary_reset_unpack(
        this, change_unpack_params);
    TexImageBase(params, data.data());
-@@ -7104,12 +7660,21 @@
+@@ -7092,12 +7648,21 @@
  void WebGLRenderingContextBase::texParameterf(GLenum target,
                                                GLenum pname,
                                                GLfloat param) {
@@ -1586,7 +1586,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    TexParameter(target, pname, 0, param, false);
  }
  
-@@ -7388,6 +7953,9 @@
+@@ -7376,6 +7941,9 @@
      return;
    }
  
@@ -1596,7 +1596,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    ContextGL()->Uniform1f(location->Location(), x);
  }
  
-@@ -7413,6 +7981,11 @@
+@@ -7401,6 +7969,11 @@
      return;
    }
  
@@ -1608,7 +1608,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    ContextGL()->Uniform1i(location->Location(), x);
  }
  
-@@ -7439,6 +8012,9 @@
+@@ -7427,6 +8000,9 @@
      return;
    }
  
@@ -1618,7 +1618,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    ContextGL()->Uniform2f(location->Location(), x, y);
  }
  
-@@ -7492,6 +8068,9 @@
+@@ -7480,6 +8056,9 @@
      return;
    }
  
@@ -1628,7 +1628,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    ContextGL()->Uniform3f(location->Location(), x, y, z);
  }
  
-@@ -7547,6 +8126,9 @@
+@@ -7535,6 +8114,9 @@
      return;
    }
  
@@ -1638,7 +1638,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    ContextGL()->Uniform4f(location->Location(), x, y, z, w);
  }
  
-@@ -7630,6 +8212,18 @@
+@@ -7618,6 +8200,18 @@
                                         v, 16, 0, v.size(), &data, &length)) {
      return;
    }
@@ -1657,7 +1657,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    ContextGL()->UniformMatrix4fv(location->Location(), length, transpose, data);
  }
  
-@@ -7644,6 +8238,10 @@
+@@ -7632,6 +8226,10 @@
      return;
    }
  
@@ -1668,7 +1668,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    if (current_program_ != program) {
      if (current_program_)
        current_program_->OnDetached(ContextGL());
-@@ -7773,6 +8371,12 @@
+@@ -7761,6 +8359,12 @@
      return;
    }
  
@@ -1681,7 +1681,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
    bound_vertex_array_object_->SetArrayBufferForAttrib(
        index, bound_array_buffer_.Get());
    ContextGL()->VertexAttribPointer(
-@@ -7800,6 +8404,9 @@
+@@ -7788,6 +8392,9 @@
                                           GLsizei height) {
    if (isContextLost())
      return;
@@ -1693,7 +1693,7 @@ diff -u --recursive a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_
  
 --- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h
 +++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h
-@@ -1956,6 +1956,25 @@
+@@ -1965,6 +1965,25 @@
    SkAlphaType GetAlphaType() const;
  
   private:

@@ -25,12 +25,12 @@ patches were added (987–999), so 76 patches are in `patches/series` now.
 
 ## Upstream versions (checked 2026-12-16)
 
-- Google Chrome stable: 159.0.8154.107 (Linux), 160.0.8195.45 (Windows, macOS), 160.0.8195.60 (Android).
-- ungoogled-chromium: `159.0.8154.58-1`, which `UPSTREAM` pins. The series was rebased onto it
-  (see CHANGELOG "159.0.8154.58-camchrome.1"); 965 and 1027 are dropped because V8 159 computes
+- Google Chrome stable (2026-12-18): 159.0.8154.112 (Linux), 160.0.8195.45 (Windows, macOS), 160.0.8195.60 (Android).
+- ungoogled-chromium: `159.0.8154.112-1`, which `UPSTREAM` pins. The series was rebased onto it
+  (see CHANGELOG "159.0.8154.112-camchrome.1"); 965 and 1027 are dropped because V8 159 computes
   `Math.tanh` with the bundled llvm-libc on every OS.
-- ungoogled-chromium-windows and -macos: `159.0.8154.58-1.1`, both pinned.
-- Edge stable: 159.0.4402.55 (2026-12-10), in 995's table.
+- ungoogled-chromium-windows `159.0.8154.112-1.1` and -macos `159.0.8154.107-1.1` (its newest), both pinned.
+- Edge stable: 159.0.4402.72 (edgeupdates.microsoft.com, 2026-12-18), in 995's table.
 - `tools/upstream_watch.py --no-reference` prints all of this (docs/UPSTREAM-SOURCES.md
   section 0).
 

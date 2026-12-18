@@ -30,7 +30,7 @@ the page asked for. --disable-gpu-fingerprint keeps Chrome's behaviour.
  bool WebGLRenderingContextBase::webgl_context_limits_initialized_ = false;
  unsigned WebGLRenderingContextBase::max_active_webgl_contexts_ = 0;
  unsigned WebGLRenderingContextBase::max_active_webgl_contexts_on_worker_ = 0;
-@@ -891,7 +906,9 @@
+@@ -955,7 +970,9 @@
    const auto& url = execution_context->Url();
    std::unique_ptr<WebGraphicsContext3DProvider> context_provider =
        CreateWebGLGraphicsContextProvider(
@@ -41,7 +41,7 @@ the page asked for. --disable-gpu-fingerprint keeps Chrome's behaviour.
            context_type, context_info, url);
    if (context_provider && !context_provider->BindToCurrentSequence()) {
      context_provider = nullptr;
-@@ -9999,8 +10016,9 @@
+@@ -10073,8 +10090,9 @@
    std::unique_ptr<WebGraphicsContext3DProvider> context_provider =
        CreateWebGLGraphicsContextProvider(
            prefer_low_power_gpu,

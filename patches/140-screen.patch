@@ -10,7 +10,7 @@
  #include "base/metrics/histogram_macros.h"
  #include "base/task/single_thread_task_runner.h"
  #include "base/trace_event/trace_id_helper.h"
-@@ -1691,11 +1694,91 @@
+@@ -1681,11 +1684,91 @@
    return GetFrame() && GetFrame()->GetPage()->AlwaysOnTopPopup();
  }
  
@@ -102,7 +102,7 @@
    LocalFrame* frame = GetFrame();
  
    // FencedFrames should return innerHeight to prevent passing
-@@ -1812,6 +1895,24 @@
+@@ -1802,6 +1885,24 @@
      return 0;
    }
  
@@ -127,7 +127,7 @@
    Page* page = frame->GetPage();
    if (!page) {
      return 0;
-@@ -1837,6 +1938,23 @@
+@@ -1827,6 +1928,23 @@
      return 0;
    }
  
@@ -151,7 +151,7 @@
    Page* page = frame->GetPage();
    if (!page) {
      return 0;
-@@ -1963,6 +2081,33 @@
+@@ -1953,6 +2071,33 @@
      return 0.0;
    }
  

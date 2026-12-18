@@ -12,19 +12,6 @@ camchrome: a Linux persona looks like Chromium on Linux; D3D11 viewport dims.
 
 Found by the Clearcote audit on a GPU-less Linux x64 host.
 
---- a/third_party/blink/common/user_agent/user_agent_metadata.cc
-+++ b/third_party/blink/common/user_agent/user_agent_metadata.cc
-@@ -405,7 +405,9 @@
-   if (platform == "windows") {
-     return kWindowsVersions[seed % std::size(kWindowsVersions)];
-   } else if (platform == "linux") {
--    return kLinuxVersions[seed % std::size(kLinuxVersions)];
-+    // camchrome (1006): Chromium on Linux always sends an empty platformVersion
-+    // (embedder_support::GetPlatformVersion); a kernel-like number is an override's tell.
-+    return std::string();
-   } else if (platform == "macos") {
-     return kMacOSVersions[seed % std::size(kMacOSVersions)];
-   } else if (platform == "android") {
 --- a/components/ungoogled/persona_profile.cc
 +++ b/components/ungoogled/persona_profile.cc
 @@ -1069,8 +1069,16 @@
@@ -45,6 +32,19 @@ Found by the Clearcote audit on a GPU-less Linux x64 host.
      // A real Chrome-on-Linux with no speech-dispatcher reports getVoices()==[]; never Windows
      // SAPI names. Empty is a common, coherent Linux state; drop only the Windows default.
      if (!p.voices.empty() && p.voices.front().name.rfind("Microsoft", 0) == 0)
+--- a/third_party/blink/common/user_agent/user_agent_metadata.cc
++++ b/third_party/blink/common/user_agent/user_agent_metadata.cc
+@@ -405,7 +405,9 @@
+   if (platform == "windows") {
+     return kWindowsVersions[seed % std::size(kWindowsVersions)];
+   } else if (platform == "linux") {
+-    return kLinuxVersions[seed % std::size(kLinuxVersions)];
++    // camchrome (1006): Chromium on Linux always sends an empty platformVersion
++    // (embedder_support::GetPlatformVersion); a kernel-like number is an override's tell.
++    return std::string();
+   } else if (platform == "macos") {
+     return kMacOSVersions[seed % std::size(kMacOSVersions)];
+   } else if (platform == "android") {
 --- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
 +++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
 @@ -342,11 +342,15 @@

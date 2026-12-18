@@ -28,7 +28,7 @@ Clearcote audit findings under an Android persona:
  #include "base/base_switches.h"  // clearcote: switches::kEnableFeatures (agent feature-merge) — was IS_WIN-only
  #include "content/public/common/main_function_params.h"
  #include "content/public/common/profiling.h"
-@@ -1244,6 +1247,32 @@
+@@ -1260,6 +1263,32 @@
      setenv("CLEARCOTE_SHADER_DIALECT", "hlsl", /*overwrite=*/0);
    }
  
@@ -63,7 +63,7 @@ Clearcote audit findings under an Android persona:
  #endif
 --- a/content/child/runtime_features.cc
 +++ b/content/child/runtime_features.cc
-@@ -471,6 +471,18 @@
+@@ -482,6 +482,18 @@
          break;
      }
    }
@@ -82,9 +82,37 @@ Clearcote audit findings under an Android persona:
  #if BUILDFLAG(IS_ANDROID)
    WebRuntimeFeatures::EnableAudioOutputDevices(
        base::FeatureList::IsEnabled(features::kAAudioPerStreamDeviceSelection) &&
+--- a/third_party/blink/renderer/modules/keyboard/navigator_keyboard.idl
++++ b/third_party/blink/renderer/modules/keyboard/navigator_keyboard.idl
+@@ -5,5 +5,5 @@
+ [
+     ImplementedAs=NavigatorKeyboard
+ ] partial interface Navigator {
+-    [SameObject, SecureContext] readonly attribute Keyboard keyboard;
++    [SameObject, SecureContext, RuntimeEnabled=CamchromeDesktopOnlyNavigatorApis] readonly attribute Keyboard keyboard;
+ };
+--- a/third_party/blink/renderer/modules/managed_device/navigator_managed.idl
++++ b/third_party/blink/renderer/modules/managed_device/navigator_managed.idl
+@@ -6,6 +6,6 @@
+   ImplementedAs=NavigatorManagedData,
+   SecureContext
+ ] partial interface Navigator {
+-  [SameObject]
++  [SameObject, RuntimeEnabled=CamchromeDesktopOnlyNavigatorApis]
+   readonly attribute NavigatorManagedData managed;
+ };
+--- a/third_party/blink/renderer/modules/window_controls_overlay/navigator_window_controls_overlay.idl
++++ b/third_party/blink/renderer/modules/window_controls_overlay/navigator_window_controls_overlay.idl
+@@ -7,5 +7,5 @@
+ [
+     ImplementedAs=WindowControlsOverlay
+ ] partial interface Navigator {
+-    [SameObject] readonly attribute WindowControlsOverlay windowControlsOverlay;
++    [SameObject, RuntimeEnabled=CamchromeDesktopOnlyNavigatorApis] readonly attribute WindowControlsOverlay windowControlsOverlay;
+ };
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -7486,6 +7486,14 @@
+@@ -7719,6 +7719,14 @@
      // WebBluetooth is enabled by default on Android, ChromeOS, iOS, macOS and
      // Windows.
      {
@@ -99,31 +127,3 @@ Clearcote audit findings under an Android persona:
        name: "WebBluetooth",
        public: true,
        status: {
---- a/third_party/blink/renderer/modules/keyboard/navigator_keyboard.idl
-+++ b/third_party/blink/renderer/modules/keyboard/navigator_keyboard.idl
-@@ -5,5 +5,5 @@
- [
-     ImplementedAs=NavigatorKeyboard
- ] partial interface Navigator {
--    [SameObject, SecureContext] readonly attribute Keyboard keyboard;
-+    [SameObject, SecureContext, RuntimeEnabled=CamchromeDesktopOnlyNavigatorApis] readonly attribute Keyboard keyboard;
- };
---- a/third_party/blink/renderer/modules/window_controls_overlay/navigator_window_controls_overlay.idl
-+++ b/third_party/blink/renderer/modules/window_controls_overlay/navigator_window_controls_overlay.idl
-@@ -7,5 +7,5 @@
- [
-     ImplementedAs=WindowControlsOverlay
- ] partial interface Navigator {
--    [SameObject] readonly attribute WindowControlsOverlay windowControlsOverlay;
-+    [SameObject, RuntimeEnabled=CamchromeDesktopOnlyNavigatorApis] readonly attribute WindowControlsOverlay windowControlsOverlay;
- };
---- a/third_party/blink/renderer/modules/managed_device/navigator_managed.idl
-+++ b/third_party/blink/renderer/modules/managed_device/navigator_managed.idl
-@@ -6,6 +6,6 @@
-   ImplementedAs=NavigatorManagedData,
-   SecureContext
- ] partial interface Navigator {
--  [SameObject]
-+  [SameObject, RuntimeEnabled=CamchromeDesktopOnlyNavigatorApis]
-   readonly attribute NavigatorManagedData managed;
- };

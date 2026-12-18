@@ -12,7 +12,7 @@ index 2533647..4fcec58 100644
  #include "content/public/app/initialize_mojo_core.h"
  #include "content/public/common/content_client.h"
  #include "content/public/common/content_constants.h"
-@@ -1232,6 +1234,17 @@
+@@ -1248,6 +1250,17 @@
  #if !defined(BUILDING_CHROME_RENDERER)
    const bool is_browser = !command_line.HasSwitch(switches::kProcessType);
  

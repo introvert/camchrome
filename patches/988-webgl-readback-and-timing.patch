@@ -26,7 +26,7 @@ index 9d86732cb5..ab5f03987a 100644
  
  #include "base/compiler_specific.h"
  #include "base/containers/heap_array.h"
-@@ -987,8 +988,27 @@
+@@ -992,8 +993,27 @@
      if (!binder.Succeeded()) {
        return;
      }
@@ -66,7 +66,7 @@ index 9d86732cb5..ab5f03987a 100644
  #include "base/compiler_specific.h"
  #include "base/feature_list.h"
  #include "base/memory/scoped_refptr.h"
-@@ -4492,6 +4493,40 @@
+@@ -4489,6 +4490,40 @@
                                  context_type_ == Platform::kWebGL2ContextType));
  }
  
@@ -107,7 +107,7 @@ index 9d86732cb5..ab5f03987a 100644
  ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
                                                      GLenum pname) {
    if (isContextLost())
-@@ -4531,6 +4566,19 @@
+@@ -4528,6 +4563,19 @@
          break;
      }
    }
@@ -127,7 +127,7 @@ index 9d86732cb5..ab5f03987a 100644
    switch (pname) {
      case GL_ACTIVE_TEXTURE:
        return GetUnsignedIntParameter(script_state, pname);
-@@ -6159,48 +6207,61 @@
+@@ -6147,48 +6195,61 @@
        }
      }
  
@@ -231,7 +231,7 @@ index 9d86732cb5..ab5f03987a 100644
  void WebGLRenderingContextBase::RenderbufferStorageImpl(
 --- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h
 +++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h
-@@ -1955,6 +1955,18 @@
+@@ -1964,6 +1964,18 @@
                          DOMArrayBufferView* pixels,
                          int64_t offset);
  

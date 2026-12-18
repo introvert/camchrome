@@ -171,7 +171,7 @@ index e40ab6504f..466f9f9a8b 100644
              /*create_if_necessary=*/true)) {
 --- a/content/browser/devtools/protocol/input_handler.cc
 +++ b/content/browser/devtools/protocol/input_handler.cc
-@@ -770,7 +770,14 @@
+@@ -774,7 +774,14 @@
      if (!weak_this) {
        return;
      }
@@ -210,7 +210,7 @@ index e40ab6504f..466f9f9a8b 100644
  #include "components/viz/common/features.h"
  #include "components/viz/common/frame_sinks/copy_output_result.h"
  #include "components/viz/host/host_frame_sink_manager.h"
-@@ -156,9 +157,12 @@
+@@ -157,9 +158,12 @@
  #include "ui/display/screen.h"
  #include "ui/events/blink/web_input_event_traits.h"
  #include "ui/events/event.h"
@@ -223,7 +223,7 @@ index e40ab6504f..466f9f9a8b 100644
  #include "ui/gfx/geometry/size_conversions.h"
  #include "ui/gfx/geometry/vector2d_conversions.h"
  #include "ui/gfx/geometry/vector2d_f.h"
-@@ -1735,6 +1739,7 @@
+@@ -1738,6 +1742,7 @@
      return;
    }
  
@@ -231,7 +231,7 @@ index e40ab6504f..466f9f9a8b 100644
    auto* touch_emulator = GetTouchEmulator(/*create_if_necessary=*/false);
    if (touch_emulator &&
        touch_emulator->HandleMouseEvent(mouse_event, GetView())) {
-@@ -3014,6 +3019,35 @@
+@@ -3054,6 +3059,35 @@
        GetProcess(), bad_message::INPUT_ROUTER_INVALID_EVENT_SOURCE);
  }
  
@@ -269,7 +269,7 @@ index e40ab6504f..466f9f9a8b 100644
      return std::string();
 --- a/content/browser/renderer_host/render_widget_host_impl.h
 +++ b/content/browser/renderer_host/render_widget_host_impl.h
-@@ -905,6 +905,8 @@
+@@ -907,6 +907,8 @@
  
    // FrameTokenMessageQueue::Client:
    std::string GetMainFrameLastCommittedURLSpec() override;
@@ -280,7 +280,7 @@ index e40ab6504f..466f9f9a8b 100644
    void StopFling();
 --- a/third_party/blink/renderer/core/frame/local_dom_window.cc
 +++ b/third_party/blink/renderer/core/frame/local_dom_window.cc
-@@ -1840,6 +1840,13 @@
+@@ -1829,6 +1829,13 @@
      return 0;
    }
  

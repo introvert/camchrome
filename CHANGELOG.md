@@ -4,19 +4,19 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
-## 159.0.8154.58-camchrome.1 (unreleased)
+## 159.0.8154.112-camchrome.1 (unreleased)
 
-ungoogled-chromium 159.0.8154.58-1, Windows overlay 159.0.8154.58-1.1 (macOS overlay pinned to
-159.0.8154.58-1.1 too). Not released yet: the patch series is rebased, applies in order to a fresh
-159 tree, and every patched translation unit compiles (CI "compile linux-x64"); the full build
-and the release check below are still to do.
+ungoogled-chromium 159.0.8154.112-1, Windows overlay 159.0.8154.112-1.1. Linux x64.
 
 ### Fixed
 - **Base moved to Chromium 159** (from 158.0.8127.107). Personas now claim 159, one major behind
-  Chrome stable on Windows and macOS (160) and the same major as Linux stable (159.0.8154.107).
-  Of 105 patches, 82 apply unchanged, 21 were refreshed for 159 and 2 were dropped. Verified by
-  `scripts/01-apply-patches.sh` on a fresh 159.0.8154.58 tree (base, overlay, then every series
-  patch, with no fuzz).
+  Chrome stable on Windows and macOS (160) and the same version as Linux stable (159.0.8154.112).
+  The base is 159.0.8154.112 (2026-12-17), Chrome 159's second stable security update: .107 has
+  236 security fixes over 158 and .112 16 more, none listed as exploited in the wild (Chrome
+  Releases blog). Of 105 patches, 103 remain: 21 were refreshed for 159 and 2 were dropped (below).
+  On .112, `scripts/rebase-series.sh` applied all 103 in order with no rejected hunk; the 62 that
+  applied with an offset or fuzz were regenerated against the .112 tree, and their added and
+  removed lines are unchanged (only context moved).
 - **Refreshed for upstream changes** (same behaviour intended, new code shape):
   - 060: `measureText()` now builds its metrics from `shapeText()`; the canvas-bridge override and
     the persona noise gate were moved into the new body. `ImageDataBuffer::EncodeImage()` passes
@@ -36,6 +36,8 @@ and the release check below are still to do.
   on Windows, macOS and Linux and there is nothing per-OS to reproduce. llvm-libc's tanh, built
   from the 159 tree, gives `tanh(0.7, 0.8, 0.9) = 0.6043677771171635, 0.664036770267849,
   0.7162978701990245` (the correctly rounded values, same with and without FMA).
+  Stock Chrome for Testing 159.0.8154.112 on Linux returns exactly these; stock 158.0.8127.107
+  returned glibc's `0.6043677771171636, 0.6640367702678491` for the first two.
   `fingerprint_selftest`'s `tanh-last-bit-follows-os` now expects those for every persona and
   for stock on a 159 engine, and the per-OS libm bits on 158 and older (picked by the engine's
   major), so it also holds on the 158 release and on the CI's stock Chrome.
@@ -45,9 +47,9 @@ and the release check below are still to do.
   hunks are gone; Fenced Frames and `navigator.globalPrivacyControl` are still set here. While
   rebasing, one of the old hunks matched (with fuzz) inside the `SharedWorker` entry and would
   have removed `SharedWorker`; the regenerated patch does not touch it.
-- **995:** `--fingerprint-brand=edge` on the 159 engine claims Edge 159.0.4402.55, Edge's stable
-  build since 2026-12-10 (Microsoft's Stable channel release notes). Without the row it would
-  have reported `159.0.0.0`.
+- **995:** `--fingerprint-brand=edge` on the 159 engine claims Edge 159.0.4402.72, Edge's
+  Windows stable build on 2026-12-18 (edgeupdates.microsoft.com). Without the row it would have
+  reported `159.0.0.0`.
 
 ### Still open
 - Build x64 (`ARGS_FILE=config/args.linux.gn scripts/docker-linux-build.sh x64`) on a fresh

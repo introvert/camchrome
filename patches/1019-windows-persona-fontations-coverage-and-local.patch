@@ -12,48 +12,6 @@ unique-name lookup, and unique names are full and PostScript names. On a miss th
 Font-size stepping (the audit's text-scaler row) is not changed: stock Chrome on Linux shows the
 same coarse stepping with text-rendering: geometricPrecision, so it does not come from hinting.
 
---- a/third_party/skia/src/ports/SkTypeface_fontations.cpp
-+++ b/third_party/skia/src/ports/SkTypeface_fontations.cpp
-@@ -25,6 +25,18 @@
- 
- #include <optional>
- #include <utility>
-+#include <cstdlib>
-+
-+namespace {
-+// camchrome (1019): glyph coverage levels for 8-bit masks from the environment (0 = Skia's own).
-+int CamchromeCoverageLevels() {
-+    static const int kLevels = [] {
-+        const char* v = getenv("CAMCHROME_FT_COVERAGE_LEVELS");
-+        return v ? atoi(v) : 0;
-+    }();
-+    return kLevels;
-+}
-+}  // namespace
- 
- namespace {
- 
-@@ -814,6 +826,20 @@
-         ScalerContextBits::value_type format = glyph.extraBits();
-         if (format == ScalerContextBits::PATH) {
-             this->generateImageFromPath(glyph, imageBuffer);
-+            // camchrome (1019): Chrome renders Linux system fonts through Fontations, not
-+            // FreeType, so the coverage ladder (CAMCHROME_FT_COVERAGE_LEVELS, set by the browser
-+            // for a Windows persona, read in every process) is applied here too.
-+            const int levels = CamchromeCoverageLevels();
-+            if (levels >= 2 && levels < 256 && glyph.maskFormat() == SkMask::kA8_Format) {
-+                const int step = 255 / (levels - 1);
-+                uint8_t* row = static_cast<uint8_t*>(imageBuffer);
-+                for (int y = 0; y < glyph.height(); ++y, row += glyph.rowBytes()) {
-+                    for (int x = 0; x < glyph.width(); ++x) {
-+                        const int q = ((row[x] + step / 2) / step) * step;
-+                        row[x] = static_cast<uint8_t>(q > 255 ? 255 : q);
-+                    }
-+                }
-+            }
-         } else if (format == ScalerContextBits::COLRv1 || format == ScalerContextBits::COLRv0) {
-             SkASSERT(glyph.maskFormat() == SkMask::kARGB32_Format);
-             SkBitmap dstBitmap;
 --- a/third_party/blink/renderer/platform/fonts/font_cache.cc
 +++ b/third_party/blink/renderer/platform/fonts/font_cache.cc
 @@ -990,6 +990,24 @@
@@ -81,3 +39,45 @@ same coarse stepping with text-rendering: geometricPrecision, so it does not com
    if (!uniquely_identified_font && !unique_name.empty()) {
      const std::string clone = PersonaCloneForLocalName(unique_name.Utf8());
      if (!clone.empty()) {
+--- a/third_party/skia/src/ports/SkTypeface_fontations.cpp
++++ b/third_party/skia/src/ports/SkTypeface_fontations.cpp
+@@ -26,6 +26,18 @@
+ 
+ #include <optional>
+ #include <utility>
++#include <cstdlib>
++
++namespace {
++// camchrome (1019): glyph coverage levels for 8-bit masks from the environment (0 = Skia's own).
++int CamchromeCoverageLevels() {
++    static const int kLevels = [] {
++        const char* v = getenv("CAMCHROME_FT_COVERAGE_LEVELS");
++        return v ? atoi(v) : 0;
++    }();
++    return kLevels;
++}
++}  // namespace
+ 
+ namespace {
+ 
+@@ -818,6 +830,20 @@
+         ScalerContextBits::value_type format = glyph.extraBits();
+         if (format == ScalerContextBits::PATH) {
+             this->generateImageFromPath(glyph, imageBuffer);
++            // camchrome (1019): Chrome renders Linux system fonts through Fontations, not
++            // FreeType, so the coverage ladder (CAMCHROME_FT_COVERAGE_LEVELS, set by the browser
++            // for a Windows persona, read in every process) is applied here too.
++            const int levels = CamchromeCoverageLevels();
++            if (levels >= 2 && levels < 256 && glyph.maskFormat() == SkMask::kA8_Format) {
++                const int step = 255 / (levels - 1);
++                uint8_t* row = static_cast<uint8_t*>(imageBuffer);
++                for (int y = 0; y < glyph.height(); ++y, row += glyph.rowBytes()) {
++                    for (int x = 0; x < glyph.width(); ++x) {
++                        const int q = ((row[x] + step / 2) / step) * step;
++                        row[x] = static_cast<uint8_t>(q > 255 ? 255 : q);
++                    }
++                }
++            }
+         } else if (format == ScalerContextBits::COLRv1 || format == ScalerContextBits::COLRv0) {
+             SkASSERT(glyph.maskFormat() == SkMask::kARGB32_Format);
+             SkBitmap dstBitmap;

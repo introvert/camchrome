@@ -51,7 +51,7 @@ index 46eac99..c4da2f6 100644
  #include "third_party/blink/renderer/core/frame/local_frame.h"
  #include "third_party/blink/renderer/core/frame/local_frame_client.h"
  #include "third_party/blink/renderer/core/frame/local_frame_view.h"
-@@ -1478,7 +1487,88 @@
+@@ -1481,7 +1490,88 @@
        ImageEncoderUtils::ToEncodingMimeType(mime_type);
  
    scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(source_buffer);
@@ -379,7 +379,7 @@ index 46eac99..c4da2f6 100644
    CanvasRenderingContext2DState& state = GetState();
    DrawTextInternal(text, x, y, CanvasRenderingContext2DState::kStrokePaintType,
                     state.GetTextAlign(), state.GetTextBaseline(), 0,
-@@ -2257,15 +2382,44 @@
+@@ -2262,15 +2387,44 @@
  TextMetrics* BaseRenderingContext2D::measureText(const String& text) {
    TextMetrics* text_metrics = MakeGarbageCollected<TextMetrics>(*shapeText(text));
  
