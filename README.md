@@ -207,6 +207,39 @@ Opera and Vivaldi have no reliable default, so `--fingerprint-brand=opera|vivald
 `--fingerprint-brand-version=<their version>`; without it plain Chromium is claimed. An Android
 persona claims Google Chrome by default (1008).
 
+## Driving camchrome with Playwright or patchright
+
+Measured on 159.0.8154.112-camchrome.3 with Playwright 1.66 and patchright 1.66 (Windows
+persona, against camchrome launched without a driver). camchrome already hides the driver itself:
+`navigator.webdriver` is false, the `Runtime.enable` console-stack check does not fire, no
+globals are added to the page, request headers are identical and in the same order, and
+pointer/hover media queries keep the persona's values. What gave the driver away were its
+defaults:
+
+| Default | What a page sees | Use instead |
+|---|---|---|
+| Viewport emulation (1280x720) | a 1280x720 content area in a 1296x768 window that is taller than the screen's available height, at x=35 | `viewport: null` (Python: `no_viewport=True`) on `new_page`/`new_context` |
+| Headless | scrollbars 0 px wide (`--hide-scrollbars`) | `headless: false`, under Xvfb with `tools/persona_display.py` |
+| `locale`, `timezone_id`, `user_agent`, `geolocation` options | values set over DevTools next to the persona's own | leave them unset; use the persona's switches (`--timezone`, `--fingerprint-location`, ...) |
+
+With those settings both drivers matched the driver-less launch on every probed value. Prefer
+patchright: it runs `page.evaluate` code in an isolated world, so the page's own stack traces
+never show the driver's scripts.
+
+```python
+from patchright.sync_api import sync_playwright
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path="./chrome", headless=False,
+                                args=["--fingerprint=alice", "--fingerprint-platform=windows"])
+    page = browser.new_page(no_viewport=True)
+    page.goto("https://example.com")
+```
+
+Not measured yet: the effect of the rest of Playwright's launch switches
+(`--disable-features=ThirdPartyStoragePartitioning,HttpsUpgrades,...`,
+`--disable-back-forward-cache`, `--disable-field-trial-config`, `--disable-extensions`,
+`--disable-component-update`).
+
 ## Automation: local API, MCP, recorder, synchronised windows
 
 `tools/camauto.py` drives camchrome with the engine's human input and never touches the page's
