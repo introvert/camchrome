@@ -4,7 +4,7 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
-## 159.0.8154.112-camchrome.3 (unreleased)
+## 159.0.8154.112-camchrome.3 (2026-12-19)
 
 ungoogled-chromium 159.0.8154.112-1, as .2. Found by reading what browserscan.net, creepjs and
 deviceandbrowserinfo report for .2 next to Chrome for Testing 159 (render_compare), and by
