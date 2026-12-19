@@ -13,7 +13,8 @@ ungoogled-chromium 159.0.8154.112-1, Windows overlay 159.0.8154.112-1.1. Linux x
   Chrome stable on Windows and macOS (160) and the same version as Linux stable (159.0.8154.112).
   The base is 159.0.8154.112 (2026-12-17), Chrome 159's second stable security update: .107 has
   236 security fixes over 158 and .112 16 more, none listed as exploited in the wild (Chrome
-  Releases blog). Of 105 patches, 103 remain: 21 were refreshed for 159 and 2 were dropped (below).
+  Releases blog). Of 105 patches, 103 carry over: 21 were refreshed for 159 and 2 were dropped
+  (below); 1029 is new, so the series has 104.
   On .112, `scripts/rebase-series.sh` applied all 103 in order with no rejected hunk; the 62 that
   applied with an offset or fuzz were regenerated against the .112 tree, and their added and
   removed lines are unchanged (only context moved).
@@ -47,27 +48,55 @@ ungoogled-chromium 159.0.8154.112-1, Windows overlay 159.0.8154.112-1.1. Linux x
   hunks are gone; Fenced Frames and `navigator.globalPrivacyControl` are still set here. While
   rebasing, one of the old hunks matched (with fuzz) inside the `SharedWorker` entry and would
   have removed `SharedWorker`; the regenerated patch does not touch it.
+- **1029 (new):** WebGL readback noise only on rendered pixels. The Clearcote audit's new
+  "pixels the page uploads to a WebGL texture read back unchanged" fills a texture from its own
+  bytes and reads it straight back. Stock Chrome 158 and 159 return all 884 bytes; .2 and the
+  159 build without 1029 changed 2 of them in WebGL 1 and 2, window and worker, under every
+  persona. Each texture and renderbuffer now records whether rendered pixels reached it (a
+  draw, clear, blit, a copy from rendered pixels, or an upload from a canvas, video or
+  ImageBitmap); readPixels perturbs only those. Uploads from a canvas keep the noise, so WebGL
+  cannot hand back the 2D canvas's un-noised pixels. Verified: the audit reads the check as
+  coherent ("884 bytes ... read back identical in webgl, webgl2, worker webgl, worker webgl2"),
+  render coherence 69/69 (was 68/69).
 - **995:** `--fingerprint-brand=edge` on the 159 engine claims Edge 159.0.4402.72, Edge's
   Windows stable build on 2026-12-18 (edgeupdates.microsoft.com). Without the row it would have
   reported `159.0.0.0`.
 
 ### Still open
-- Build x64 (`ARGS_FILE=config/args.linux.gn scripts/docker-linux-build.sh x64`) on a fresh
-  Docker volume, so `01-apply-patches.sh` runs the new series. Only the patched translation
-  units were compiled, not linked or run.
-- Run the release check against 158.0.8127.107-camchrome.2, and `render_compare.py`,
-  `fingerprint_selftest.py --stock` and `tls_compare.py` against Chrome for Testing 159.
-- The Clearcote audit's "Math.tanh rounds the way the claimed OS's libm rounds" was written for
-  148-158; on 159 every persona returns llvm-libc's bits, as stock Chrome 159 does on every OS.
-  If the audit still expects UCRT or glibc bits, that finding is the audit's, not the build's.
-- The macOS tree (macOS overlay 159.0.8154.58-1.1) has not been checked against the series.
-- Chrome stable on Linux is 159.0.8154.107; ungoogled-chromium has not tagged it yet. Read the
-  Chrome Releases posts between .58 and .107 for in-the-wild fixes.
-- Edge: Microsoft's API (edgeupdates.microsoft.com) could not be reached from the rebase host;
-  the 995 row comes from the Stable channel release notes. Recheck before the build.
+- macOS: ungoogled-chromium-macos has tagged 159.0.8154.107-1.1, not .112. The macOS arm64 build
+  needs a Mac; the last macOS build is 157.
+- Chrome stable on Windows and macOS is 160 (160.0.8195.45); personas claim 159 until
+  ungoogled-chromium tags 160.
+- Linux arm64 is built (cross-compiled) but not run here; only x64 is tested.
 
 ### Checked against 158.0.8127.107-camchrome.2
-To be filled in at step 4 of docs/RELEASING.md.
+`tools/release_check.py` on the released .2 and on this build, one after the other on the same
+host (2026-12-19), Linux x64. `tools/compare_releases.py`: **no regressions**.
+
+| Check | .2 | 159.0.8154.112 |
+|---|---|---|
+| Clearcote audit, Windows | 254/255 agree | 255/255 agree |
+| Clearcote audit, Linux | 233/235 agree | 234/235 agree |
+| Clearcote audit, Android | 211/212 agree | 212/212 agree |
+| Clearcote audit, macOS | 239/240 agree | 240/240 agree |
+| fingerprint_selftest, Windows / Linux / Android / macOS | 72 / 68 / 71 / 68 pass, 0 fail | 72 / 68 / 72 / 68 pass, 0 fail |
+| ua_selftest | 12 pass | 12 pass |
+| network_selftest | 15 pass | 15 pass |
+| persona validator, 5,000 seeds per OS | 0 errors | 0 errors |
+
+- Fixed on every persona: the audit's new "pixels the page uploads to a WebGL texture read back
+  unchanged" (1029). On .2 it fails for every persona; the 159 build without 1029 failed it too.
+- Fails on both: the Linux audit's "desktop client hints are filled in" (stock Chrome's empty
+  `platformVersion` on Linux).
+- Against stock Chrome for Testing 159.0.8154.112 on the same host:
+  - `fingerprint_selftest.py --stock`: 48 pass, 0 fail (5 persona-only checks XFAIL by design).
+  - `tls_compare.py`: the ClientHello (JA4 `t13d1517h2`/`t13d1518h2`), HTTP/2 SETTINGS, window
+    update and header order are identical to stock with no persona, a Windows persona and an
+    Android persona.
+  - `render_compare.py` over 19 pages: the differences are the persona's own (platform, phone
+    model, viewport), plus "human" where stock Chrome under automation on this host is called a
+    bot (deviceandbrowserinfo). sannysoft's "Plugins length 0" under the Android persona is what
+    Android Chrome reports (stock with phone emulation keeps the desktop plugins); .2 shows the same.
 
 ## 158.0.8127.107-camchrome.2 (2026-12-04)
 

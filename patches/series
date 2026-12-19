@@ -103,3 +103,4 @@
 1026-gzip-os-byte-follows-persona.patch
 # 1027-macos-persona-tanh.patch  (dropped on 159, see 965)
 1028-arm-persona-nan-sign.patch
+1029-webgl-readback-noise-rendered-only.patch

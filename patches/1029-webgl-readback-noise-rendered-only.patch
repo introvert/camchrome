@@ -1,0 +1,285 @@
+camchrome: WebGL readback noise only on rendered pixels.
+
+The Clearcote audit's "pixels the page uploads to a WebGL texture read back unchanged"
+(new in its December check list) fills a 17x13 texture from its own byte array, attaches
+it to a framebuffer and calls readPixels with no draw in between, in WebGL 1 and 2, window
+and worker. Stock Chrome returns the 884 bytes unchanged; the persona's readback noise
+changed 2 of them in every context, which shows the readback is rewritten.
+
+Each texture and renderbuffer now carries a "rendered" flag, set when rendered pixels land
+in it: a draw call, clear or clearBuffer*, blitFramebuffer or copyTex(Sub)Image from a
+rendered source, or an upload from a canvas, video, VideoFrame or ImageBitmap (those carry
+pixels this machine rendered or decoded; without the flag WebGL would hand back the 2D
+canvas's pixels without its noise). readPixels perturbs only when the read source is the
+default framebuffer or its read attachment is flagged. Byte arrays, ImageData and image
+elements are the page's own bytes and come back unchanged, as on stock Chrome.
+
+--- a/third_party/blink/renderer/modules/webgl/webgl_object.h
++++ b/third_party/blink/renderer/modules/webgl/webgl_object.h
+@@ -100,6 +100,14 @@
+   uint32_t BridgeId() const { return bridge_id_; }
+   void SetBridgeId(uint32_t id) { bridge_id_ = id; }
+ 
++  // camchrome (1029): set once rendered pixels landed in this texture or
++  // renderbuffer (a draw, a clear, a blit, a copy from rendered pixels, or an
++  // upload from a canvas, video or ImageBitmap). Readback noise applies only
++  // to rendered pixels: bytes the page uploaded itself and reads straight
++  // back come out unchanged, as on stock Chrome.
++  bool CamchromeRendered() const { return camchrome_rendered_; }
++  void SetCamchromeRendered() { camchrome_rendered_ = true; }
++
+   virtual bool IsRenderbuffer() const { return false; }
+   virtual bool IsTexture() const { return false; }
+ 
+@@ -133,6 +141,9 @@
+   // Canvas bridge object id (see BridgeId()); 0 until the bridge assigns one.
+   uint32_t bridge_id_ = 0;
+ 
++  // camchrome (1029): see CamchromeRendered().
++  bool camchrome_rendered_ = false;
++
+   // The context generation number of the associated WebGLContext when the
+   // object was created, to prevent reuse in later generations.
+   uint64_t context_generation_at_creation_;
+--- a/third_party/blink/renderer/modules/webgl/webgl_framebuffer.h
++++ b/third_party/blink/renderer/modules/webgl/webgl_framebuffer.h
+@@ -127,6 +127,11 @@
+ 
+   GLenum GetReadBuffer() const { return read_buffer_; }
+ 
++  // camchrome (1029): mark every attached image as holding rendered pixels,
++  // and ask whether the image readPixels reads from holds any.
++  void CamchromeMarkAttachmentsRendered();
++  bool CamchromeReadAttachmentRendered() const;
++
+   void Trace(Visitor*) const override;
+   const char* GetHumanReadableName() const override {
+     return "WebGLFramebuffer";
+--- a/third_party/blink/renderer/modules/webgl/webgl_framebuffer.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl_framebuffer.cc
+@@ -223,6 +223,21 @@
+ 
+ WebGLFramebuffer::~WebGLFramebuffer() = default;
+ 
++void WebGLFramebuffer::CamchromeMarkAttachmentsRendered() {
++  for (const auto& entry : attachments_) {
++    if (entry.value && entry.value->Object())
++      entry.value->Object()->SetCamchromeRendered();
++  }
++}
++
++bool WebGLFramebuffer::CamchromeReadAttachmentRendered() const {
++  // WebXR's opaque framebuffers hold the compositor's rendered frame.
++  if (opaque_)
++    return true;
++  WebGLObject* object = GetAttachmentObject(read_buffer_);
++  return !object || object->CamchromeRendered();
++}
++
+ void WebGLFramebuffer::SetAttachmentForBoundFramebuffer(GLenum target,
+                                                         GLenum attachment,
+                                                         GLenum tex_target,
+--- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h
++++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h
+@@ -1446,6 +1446,9 @@
+   // Wrapper function for validateTexture2D(3D)Binding, used in TexImageHelper
+   // functions.
+   virtual WebGLTexture* ValidateTexImageBinding(const TexImageParams& params);
++  // camchrome (1029): marks |texture| rendered for canvas/video/bitmap sources.
++  void CamchromeMarkUploadRendered(WebGLTexture* texture,
++                                   const TexImageParams& params);
+ 
+   // Helper function to check texture 2D target and texture bound to the target.
+   // Generate GL errors and return 0 if target is invalid or texture bound is
+@@ -1976,6 +1979,12 @@
+                                     GLint x,
+                                     GLint y);
+ 
++  // camchrome (1029): the bound draw framebuffer's images now hold rendered
++  // pixels; and whether the current read source holds any (the default
++  // framebuffer always does).
++  void CamchromeMarkDrawTargetRendered();
++  bool CamchromeReadSourceRendered();
++
+   void RecordANGLEImplementation();
+ 
+   viz::SharedImageFormat GetSharedImageFormat() const;
+--- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+@@ -3275,6 +3275,7 @@
+   if (!ValidateFramebufferStatus("clear", framebuffer_binding_)) {
+     return;
+   }
++  CamchromeMarkDrawTargetRendered();
+ 
+   if (!mask) {
+     // Use OnErrorMessage because it's both rate-limited and obeys the
+@@ -3531,6 +3532,11 @@
+   }
+   ContextGL()->CopyTexImage2D(target, level, internalformat, x, y, width,
+                               height, border);
++  if (CamchromeReadSourceRendered()) {
++    if (WebGLTexture* texture =
++            ValidateTexture2DBinding("copyTexImage2D", target, true))
++      texture->SetCamchromeRendered();
++  }
+ }
+ 
+ void WebGLRenderingContextBase::copyTexSubImage2D(GLenum target,
+@@ -3558,6 +3564,11 @@
+   }
+   ContextGL()->CopyTexSubImage2D(target, level, xoffset, yoffset, x, y, width,
+                                  height);
++  if (CamchromeReadSourceRendered()) {
++    if (WebGLTexture* texture =
++            ValidateTexture2DBinding("copyTexSubImage2D", target))
++      texture->SetCamchromeRendered();
++  }
+ }
+ 
+ WebGLBuffer* WebGLRenderingContextBase::createBuffer() {
+@@ -6244,6 +6255,11 @@
+       ungoogled::CurrentPersona().webgl_real) {
+     return;
+   }
++  // camchrome (1029): only rendered pixels are perturbed. A texture the page
++  // filled from its own bytes and reads straight back has exactly one right
++  // answer, which the page already holds.
++  if (!CamchromeReadSourceRendered())
++    return;
+   SkColorType color_type;
+   if (format == GL_RGBA && type == GL_UNSIGNED_BYTE) {
+     color_type = kRGBA_8888_SkColorType;
+@@ -6860,8 +6876,31 @@
+ WebGLTexture* WebGLRenderingContextBase::ValidateTexImageBinding(
+     const TexImageParams& params) {
+   const char* func_name = GetTexImageFunctionName(params.function_id);
+-  return ValidateTexture2DBinding(func_name, params.target,
+-                                  params.function_id != kTexSubImage2D);
++  WebGLTexture* texture = ValidateTexture2DBinding(
++      func_name, params.target, params.function_id != kTexSubImage2D);
++  CamchromeMarkUploadRendered(texture, params);
++  return texture;
++}
++
++void WebGLRenderingContextBase::CamchromeMarkUploadRendered(
++    WebGLTexture* texture,
++    const TexImageParams& params) {
++  // camchrome (1029): a canvas, a video frame or an ImageBitmap carries pixels
++  // this machine rendered or decoded; its readback keeps the noise, or WebGL
++  // would hand back the 2D canvas's own pixels without it. Byte arrays,
++  // ImageData and images are the page's own bytes and come back unchanged.
++  if (!texture)
++    return;
++  switch (params.source_type) {
++    case kSourceHTMLCanvasElement:
++    case kSourceHTMLVideoElement:
++    case kSourceImageBitmap:
++    case kSourceVideoFrame:
++      texture->SetCamchromeRendered();
++      break;
++    default:
++      break;
++  }
+ }
+ 
+ const char* WebGLRenderingContextBase::GetTexImageFunctionName(
+@@ -10013,8 +10052,20 @@
+   return true;
+ }
+ 
++void WebGLRenderingContextBase::CamchromeMarkDrawTargetRendered() {
++  if (framebuffer_binding_)
++    framebuffer_binding_->CamchromeMarkAttachmentsRendered();
++}
++
++bool WebGLRenderingContextBase::CamchromeReadSourceRendered() {
++  WebGLFramebuffer* read_framebuffer = GetReadFramebufferBinding();
++  return !read_framebuffer ||
++         read_framebuffer->CamchromeReadAttachmentRendered();
++}
++
+ void WebGLRenderingContextBase::OnBeforeDrawCall(
+     CanvasPerformanceMonitor::DrawType draw_type) {
++  CamchromeMarkDrawTargetRendered();
+   ClearIfComposited(kClearCallerDrawOrClear);
+   MarkContextChanged(kCanvasChanged, draw_type);
+ }
+--- a/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
+@@ -522,6 +522,9 @@
+ 
+   ContextGL()->BlitFramebufferCHROMIUM(src_x0, src_y0, src_x1, src_y1, dst_x0,
+                                        dst_y0, dst_x1, dst_y1, mask, filter);
++  // camchrome (1029): the destination holds what the read source held.
++  if (CamchromeReadSourceRendered())
++    CamchromeMarkDrawTargetRendered();
+   MarkContextChanged(kCanvasChanged,
+                      CanvasPerformanceMonitor::DrawType::kOther);
+ }
+@@ -2503,6 +2506,11 @@
+   }
+   ContextGL()->CopyTexSubImage3D(target, level, xoffset, yoffset, zoffset, x, y,
+                                  width, height);
++  if (CamchromeReadSourceRendered()) {  // camchrome (1029)
++    if (WebGLTexture* texture =
++            ValidateTexture3DBinding("copyTexSubImage3D", target))
++      texture->SetCamchromeRendered();
++  }
+ }
+ 
+ void WebGL2RenderingContextBase::compressedTexImage2D(
+@@ -3520,13 +3528,17 @@
+ WebGLTexture* WebGL2RenderingContextBase::ValidateTexImageBinding(
+     const TexImageParams& params) {
+   const char* func_name = GetTexImageFunctionName(params.function_id);
++  WebGLTexture* texture = nullptr;
+   if (params.function_id == kTexImage3D ||
+       params.function_id == kTexSubImage3D) {
+-    return ValidateTexture3DBinding(func_name, params.target,
+-                                    params.function_id != kTexSubImage3D);
++    texture = ValidateTexture3DBinding(func_name, params.target,
++                                       params.function_id != kTexSubImage3D);
++  } else {
++    texture = ValidateTexture2DBinding(func_name, params.target,
++                                       params.function_id != kTexSubImage2D);
+   }
+-  return ValidateTexture2DBinding(func_name, params.target,
+-                                  params.function_id != kTexSubImage2D);
++  CamchromeMarkUploadRendered(texture, params);  // camchrome (1029)
++  return texture;
+ }
+ 
+ void WebGL2RenderingContextBase::clearBufferiv(GLenum buffer,
+@@ -3545,6 +3557,7 @@
+   // user-requested clearBuffer call because of scissor test side effects.
+   ClearIfComposited(kClearCallerDrawOrClear);
+   // SAFETY: Already validated by ValidateClearBuffer()
++  CamchromeMarkDrawTargetRendered();  // camchrome (1029)
+   ContextGL()->ClearBufferiv(buffer, drawbuffer,
+                              value.subspan(src_offset).data());
+ }
+@@ -3564,6 +3577,7 @@
+   // This call is not applicable to the default framebuffer attachments
+   // as they cannot have UINT type. Ignore any pending implicit clears.
+ 
++  CamchromeMarkDrawTargetRendered();  // camchrome (1029)
+   ContextGL()->ClearBufferuiv(buffer, drawbuffer,
+                               value.subspan(src_offset).data());
+ }
+@@ -3590,6 +3604,7 @@
+   // user-requested clearBuffer call because of scissor test side effects.
+   ClearIfComposited(kClearCallerDrawOrClear);
+ 
++  CamchromeMarkDrawTargetRendered();  // camchrome (1029)
+   ContextGL()->ClearBufferfv(buffer, drawbuffer,
+                              value.subspan(src_offset).data());
+ 
+@@ -3614,6 +3629,7 @@
+   // user-requested clearBuffer call because of scissor test side effects.
+   ClearIfComposited(kClearCallerDrawOrClear);
+ 
++  CamchromeMarkDrawTargetRendered();  // camchrome (1029)
+   ContextGL()->ClearBufferfi(buffer, drawbuffer, depth, stencil);
+ }
+ 
