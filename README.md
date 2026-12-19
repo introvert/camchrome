@@ -13,7 +13,7 @@ This repo holds patches, build configuration and scripts. The Chromium source it
 |---|---|---|
 | ungoogled-chromium base (Linux, Windows) | Chromium `159.0.8154.112` | pinned in `UPSTREAM` to the `159.0.8154.112-1` tag (Windows overlay `159.0.8154.112-1.1`); every patch in `patches/series` applies to it in order |
 | ungoogled-chromium-macos overlay | `159.0.8154.107-1.1` | pinned (no .112 tag yet); the series is not yet checked against the macOS tree, which needs a Mac. The last macOS build is 157 |
-| Fingerprint patches (`patches/`) | 104 patches (965 and 1027 dropped on 159, 1029 added) | Linux x64 and arm64 built on 159.0.8154.112 (official ThinLTO+PGO; arm64 cross-compiled); on Linux x64 every local self-test passes for Linux, Windows, macOS and Android personas (fingerprint 68/72/68/72, UA 12, network 15) and the Clearcote audit was run (see below). macOS arm64 was built and audited on 157 |
+| Fingerprint patches (`patches/`) | 108 patches (965 and 1027 dropped on 159; 1029-1033 added) | Linux x64 and arm64 built on 159.0.8154.112 (official ThinLTO+PGO; arm64 cross-compiled); on Linux x64 every local self-test passes for Linux, Windows, macOS and Android personas (fingerprint 68/72/68/72, UA 12, network 15) and the Clearcote audit was run (see below). macOS arm64 was built and audited on 157 |
 | Clearcote stealth audit | 381 checks | 159.0.8154.112 Linux x64, no GPU (`tools/persona_display.py`, persona fonts installed): **Windows 255/255, Android 212/212 and macOS 240/240 with no finding**; **Linux 234/235** with one finding (empty platformVersion), which Chromium leaves empty on Linux by design (`GetPlatformVersion()`), so every real Chrome on Linux shows it |
 
 The current release is Chromium `159.0.8154.112` for Linux x64 and arm64, the version of Google Chrome
@@ -132,6 +132,10 @@ browser.call("Browser.humanizedScroll", {"targetId": tid, "deltaY": 900})
 | `1026-gzip-os-byte-follows-persona` | `CompressionStream("gzip")` writes the claimed OS in the header's OS byte (10 Windows, 19 macOS, 3 Linux and Android), as Chrome's zlib on that OS does |
 | `1028-arm-persona-nan-sign` | a macOS (Apple Silicon) or Android persona stores a NaN into a float typed array or a DataView with the sign bit clear, as an ARM CPU makes it (x86 sets it), in the runtime, the builtins and both JIT tiers; the Clearcote CPU-architecture check passes for a macOS persona on an x86-64 host. A NaN WebAssembly writes to its own memory keeps the host's sign |
 | `1029-webgl-readback-noise-rendered-only` | WebGL readback noise applies only to rendered pixels (draws, clears, blits, copies of rendered pixels, uploads from a canvas, video or ImageBitmap). Bytes a page uploads from an array or ImageData and reads straight back come back unchanged, as on stock Chrome (Clearcote's texture read-back check) |
+| `1030-webrtc-mdns-host-no-local-stun` | WebRTC offers an mDNS host candidate like stock Chrome (ungoogled's policy gave none behind a proxy without UDP); without `--webrtc-ip` or the SOCKS5 relay no STUN/TURN packet leaves this machine, so no candidate carries its IP |
+| `1031-webgl-persona-size-limits` | on a host without a GPU, texture/renderbuffer/cube sizes report the persona GPU's (16384), not SwiftShader's 8192, and per-stage texture units the persona's (16/16/32 for D3D11, Metal, mobile; 32/32/64 Mesa) |
+| `1032-navigator-property-order` | `Navigator.prototype` keeps stock Chrome's property order; an Android persona deletes the desktop-only attributes instead of gating them with a runtime flag |
+| `1033-third-party-cookies-chrome-default` | third-party cookies follow Chrome's default (blocked in incognito only), so cross-site requests carry `Sec-Fetch-Storage-Access: active` as in stock Chrome |
 
 ## Running on a Linux server without a GPU
 

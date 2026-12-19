@@ -104,3 +104,7 @@
 # 1027-macos-persona-tanh.patch  (dropped on 159, see 965)
 1028-arm-persona-nan-sign.patch
 1029-webgl-readback-noise-rendered-only.patch
+1030-webrtc-mdns-host-no-local-stun.patch
+1031-webgl-persona-size-limits.patch
+1032-navigator-property-order.patch
+1033-third-party-cookies-chrome-default.patch

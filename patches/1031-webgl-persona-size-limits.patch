@@ -1,0 +1,124 @@
+camchrome: WebGL limits follow the persona GPU on a software host.
+
+On a machine with no GPU the WebGL backend is SwiftShader, and every persona limit was clamped to
+it: a D3D11 Intel persona reported MAX_TEXTURE_SIZE and MAX_RENDERBUFFER_SIZE 8192 next to
+MAX_CUBE_MAP_TEXTURE_SIZE 16384 (no driver reports a cube limit above its 2D limit), and the
+per-stage texture units passed through as 32/32 (combined 64), where ANGLE/D3D11 reports 16/16
+(combined 32). 8192 under a D3D11 or Metal renderer string is the SwiftShader signature.
+
+  * MAX_TEXTURE_SIZE, MAX_CUBE_MAP_TEXTURE_SIZE and MAX_RENDERBUFFER_SIZE report the persona's
+    value (as 1006 does for MAX_VIEWPORT_DIMS). Only allocating above the host's cap can tell.
+  * MAX_TEXTURE_IMAGE_UNITS and MAX_VERTEX_TEXTURE_IMAGE_UNITS report min(persona, driver): 16/16
+    for D3D11, Metal and mobile personas, 32/32 for Linux (Mesa); MAX_COMBINED_TEXTURE_IMAGE_UNITS
+    is derived from the reported stages.
+  * Draw buffers, color attachments and samples keep their clamp: WebGL validates against them.
+
+--- a/components/ungoogled/persona_profile.h
++++ b/components/ungoogled/persona_profile.h
+@@ -129,6 +129,11 @@
+   int webgl_max_fragment_uniform_vectors = 1024;
+   int webgl_max_varying_vectors = 30;
+   int webgl_max_combined_texture_image_units = 32;
++  // camchrome (1031): the per-stage texture units. ANGLE/D3D11, ANGLE/Metal and mobile GLES
++  // report 16 and 16 (combined 32); Mesa reports 32 and 32. Reported as min(persona, driver),
++  // so a software host's 32/32 no longer shows under a D3D11 renderer string.
++  int webgl_max_texture_image_units = 16;
++  int webgl_max_vertex_texture_image_units = 16;
+ 
+   // ---- Audio (Windows WASAPI defaults) ----
+   float audio_sample_rate = 48000.0f;
+--- a/components/ungoogled/persona_profile.cc
++++ b/components/ungoogled/persona_profile.cc
+@@ -1085,6 +1085,9 @@
+       p.webgl_max_fragment_uniform_vectors = 1024;
+       p.webgl_max_varying_vectors = 32;
+       p.webgl_max_viewport_dim = 16384;
++      // camchrome (1031): Mesa drivers expose 32 texture units per stage.
++      p.webgl_max_texture_image_units = 32;
++      p.webgl_max_vertex_texture_image_units = 32;
+       // camchrome (1009): ANGLE derives the components limits as 4x the vectors.
+       p.webgl_max_vertex_uniform_components = 4 * p.webgl_max_vertex_uniform_vectors;
+       p.webgl_max_fragment_uniform_components = 4 * p.webgl_max_fragment_uniform_vectors;
+--- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+@@ -329,6 +329,20 @@
+   return (real > 0 && v > real) ? real : v;
+ }
+ 
++// camchrome (1031): the persona GPU's own value, not clamped to the host driver. For size
++// limits a software host (SwiftShader 8192) under-reports a desktop GPU (16384): reading the
++// limit is what fingerprinting does, and 8192 next to a D3D11/Metal renderer string is the
++// SwiftShader signature. Only an allocation above the host's cap can tell the difference.
++GLint PersonaSizeLimit(gpu::gles2::GLES2Interface* gl,
++                       GLenum pname,
++                       int persona_value) {
++  if (persona_value > 0)
++    return static_cast<GLint>(persona_value);
++  GLint real = 0;
++  gl->GetIntegerv(pname, &real);
++  return real;
++}
++
+ GLfloat ClampPersonaLimitF(gpu::gles2::GLES2Interface* gl,
+                            GLenum pname,
+                            float persona_value) {
+@@ -4717,6 +4731,13 @@
+                         GLint cc_vtex = 0, cc_ftex = 0, cc_combined_tex = 0;
+                         ContextGL()->GetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &cc_vtex);
+                         ContextGL()->GetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &cc_ftex);
++                        // camchrome (1031): the stages as getParameter reports them.
++                        if (ungoogled::PersonaActive()) {
++                          cc_vtex = std::min<GLint>(cc_vtex,
++                              ungoogled::CurrentPersona().webgl_max_vertex_texture_image_units);
++                          cc_ftex = std::min<GLint>(cc_ftex,
++                              ungoogled::CurrentPersona().webgl_max_texture_image_units);
++                        }
+                         ContextGL()->GetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,
+                                                  &cc_combined_tex);
+                         GLint cc_out =
+@@ -4733,7 +4754,7 @@
+       // clearcote persona: report coherent GPU limit, not the real (SwiftShader)
+       // cap -- clamped down to what the driver can actually do.
+       return WebGLAny(script_state,
+-                      ClampPersonaLimit(ContextGL(), GL_MAX_CUBE_MAP_TEXTURE_SIZE,
++                      PersonaSizeLimit(ContextGL(), GL_MAX_CUBE_MAP_TEXTURE_SIZE,
+                                         ungoogled::CurrentPersona().webgl_max_cube_map_texture_size));
+     case GL_MAX_FRAGMENT_UNIFORM_VECTORS:
+       // clearcote persona: report coherent GPU limit, not the real (SwiftShader)
+@@ -4745,15 +4766,21 @@
+       // clearcote persona: report coherent GPU limit, not the real (SwiftShader)
+       // cap -- clamped down to what the driver can actually do.
+       return WebGLAny(script_state,
+-                      ClampPersonaLimit(ContextGL(), GL_MAX_RENDERBUFFER_SIZE,
++                      PersonaSizeLimit(ContextGL(), GL_MAX_RENDERBUFFER_SIZE,
+                                         ungoogled::CurrentPersona().webgl_max_renderbuffer_size));
+     case GL_MAX_TEXTURE_IMAGE_UNITS:
++      // camchrome (1031): the persona's per-stage units, never above the driver's.
++      if (!ungoogled::CurrentPersona().webgl_real && ungoogled::PersonaActive()) {
++        return WebGLAny(script_state,
++                        ClampPersonaLimit(ContextGL(), GL_MAX_TEXTURE_IMAGE_UNITS,
++                                          ungoogled::CurrentPersona().webgl_max_texture_image_units));
++      }
+       return GetIntParameter(script_state, pname);
+     case GL_MAX_TEXTURE_SIZE:
+       // clearcote persona: report coherent GPU limit, not the real (SwiftShader)
+       // cap -- clamped down to what the driver can actually do.
+       return WebGLAny(script_state,
+-                      ClampPersonaLimit(ContextGL(), GL_MAX_TEXTURE_SIZE,
++                      PersonaSizeLimit(ContextGL(), GL_MAX_TEXTURE_SIZE,
+                                         ungoogled::CurrentPersona().webgl_max_texture_size));
+     case GL_MAX_VARYING_VECTORS:
+       // clearcote persona: the single independent varying limit (clamped to the
+@@ -4764,6 +4791,12 @@
+     case GL_MAX_VERTEX_ATTRIBS:
+       return GetIntParameter(script_state, pname);
+     case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS:
++      // camchrome (1031): see GL_MAX_TEXTURE_IMAGE_UNITS.
++      if (!ungoogled::CurrentPersona().webgl_real && ungoogled::PersonaActive()) {
++        return WebGLAny(script_state,
++                        ClampPersonaLimit(ContextGL(), GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS,
++                                          ungoogled::CurrentPersona().webgl_max_vertex_texture_image_units));
++      }
+       return GetIntParameter(script_state, pname);
+     case GL_MAX_VERTEX_UNIFORM_VECTORS: {
+       // clearcote persona: coherent GPU limit. ANGLE's skipVSConstantRegisterZero

@@ -1,0 +1,103 @@
+camchrome: navigator keeps stock Chrome's property order.
+
+1008 gated navigator.keyboard, navigator.managed and navigator.windowControlsOverlay with a
+RuntimeEnabled flag so the Android persona could drop them. Blink installs runtime-enabled
+attributes after the unconditional ones, so all three moved in Navigator.prototype's property
+order (windowControlsOverlay 10 -> 34, keyboard 39 -> 51, managed 40 -> 52) for every persona and
+with no persona: for (k in navigator) differed from stock Chrome's. The attributes are
+unconditional again and an Android persona deletes them from Navigator.prototype when a window's
+context is created, which leaves the other properties in stock order.
+
+--- a/third_party/blink/renderer/modules/keyboard/navigator_keyboard.idl
++++ b/third_party/blink/renderer/modules/keyboard/navigator_keyboard.idl
+@@ -5,5 +5,5 @@
+ [
+     ImplementedAs=NavigatorKeyboard
+ ] partial interface Navigator {
+-    [SameObject, SecureContext, RuntimeEnabled=CamchromeDesktopOnlyNavigatorApis] readonly attribute Keyboard keyboard;
++    [SameObject, SecureContext] readonly attribute Keyboard keyboard;
+ };
+--- a/third_party/blink/renderer/modules/managed_device/navigator_managed.idl
++++ b/third_party/blink/renderer/modules/managed_device/navigator_managed.idl
+@@ -6,6 +6,6 @@
+   ImplementedAs=NavigatorManagedData,
+   SecureContext
+ ] partial interface Navigator {
+-  [SameObject, RuntimeEnabled=CamchromeDesktopOnlyNavigatorApis]
++  [SameObject]
+   readonly attribute NavigatorManagedData managed;
+ };
+--- a/third_party/blink/renderer/modules/window_controls_overlay/navigator_window_controls_overlay.idl
++++ b/third_party/blink/renderer/modules/window_controls_overlay/navigator_window_controls_overlay.idl
+@@ -7,5 +7,5 @@
+ [
+     ImplementedAs=WindowControlsOverlay
+ ] partial interface Navigator {
+-    [SameObject, RuntimeEnabled=CamchromeDesktopOnlyNavigatorApis] readonly attribute WindowControlsOverlay windowControlsOverlay;
++    [SameObject] readonly attribute WindowControlsOverlay windowControlsOverlay;
+ };
+--- a/third_party/blink/renderer/bindings/core/v8/local_window_proxy.cc
++++ b/third_party/blink/renderer/bindings/core/v8/local_window_proxy.cc
+@@ -79,6 +79,7 @@
+ #include "third_party/blink/renderer/platform/weborigin/reporting_disposition.h"
+ #include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+ #include "v8/include/v8.h"
++#include "components/ungoogled/persona_profile.h"
+ 
+ namespace blink {
+ 
+@@ -240,6 +241,41 @@
+   lifecycle_ = next_status;
+ }
+ 
++namespace {
++
++// camchrome (1032): Chrome for Android compiles navigator.keyboard, navigator.managed and
++// navigator.windowControlsOverlay out, so an Android persona must not have them. 1008 gated
++// them with RuntimeEnabled, but Blink installs runtime-enabled attributes after the others,
++// which moved them in Navigator.prototype's property order for EVERY persona (and with no
++// persona): for-in over navigator differed from stock Chrome's. They are unconditional
++// again (stock order) and the Android persona deletes them from the prototype, which leaves
++// the remaining properties in the order a build without them has.
++void CamchromeRemoveDesktopOnlyNavigatorAttributes(v8::Isolate* isolate,
++                                                   v8::Local<v8::Context> context) {
++  v8::TryCatch try_catch(isolate);
++  v8::Local<v8::Value> ctor;
++  if (!context->Global()
++           ->Get(context, v8::String::NewFromUtf8Literal(isolate, "Navigator"))
++           .ToLocal(&ctor) ||
++      !ctor->IsObject()) {
++    return;
++  }
++  v8::Local<v8::Value> proto;
++  if (!ctor.As<v8::Object>()
++           ->Get(context, v8::String::NewFromUtf8Literal(isolate, "prototype"))
++           .ToLocal(&proto) ||
++      !proto->IsObject()) {
++    return;
++  }
++  for (const char* name : {"keyboard", "managed", "windowControlsOverlay"}) {
++    proto.As<v8::Object>()
++        ->Delete(context, v8::String::NewFromUtf8(isolate, name).ToLocalChecked())
++        .FromMaybe(false);
++  }
++}
++
++}  // namespace
++
+ void LocalWindowProxy::Initialize() {
+   TRACE_EVENT2("v8", "LocalWindowProxy::Initialize", "IsMainFrame",
+                GetFrame()->IsMainFrame(), "IsOutermostMainFrame",
+@@ -322,6 +358,12 @@
+ 
+   InstallConditionalFeatures();
+ 
++  if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    CamchromeRemoveDesktopOnlyNavigatorAttributes(GetIsolate(),
++                                                  script_state_->GetContext());
++  }
++
+   if (World().IsMainWorld()) {
+     probe::DidCreateMainWorldContext(GetFrame());
+     GetFrame()->Loader().DispatchDidClearWindowObjectInMainWorld();
