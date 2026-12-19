@@ -1,0 +1,35 @@
+camchrome: one voiceschanged per page under a persona, as on stock Chrome.
+
+170's renderer backfill posted an immediate task on the first getVoices(). That task ran before
+the browser's mojo reply, filled the list and fired voiceschanged; the reply then fired it again.
+Stock Chrome fires one event per page (measured on Chrome for Testing 159: one; every desktop
+persona: two). The backfill only matters when the browser never answers (no TTS interface bound),
+so it now waits 1 s and does nothing when the reply came first.
+
+--- a/third_party/blink/renderer/modules/speech/speech_synthesis.cc
++++ b/third_party/blink/renderer/modules/speech/speech_synthesis.cc
+@@ -29,6 +29,7 @@
+ 
+ #include "build/build_config.h"
+ #include "base/command_line.h"
++#include "base/time/time.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "components/ungoogled/persona_profile.h"
+ #include "components/ungoogled/ungoogled_switches.h"
+@@ -136,9 +137,14 @@
+   if (!context)
+     return;
+   persona_voice_backfill_armed_ = true;
++  // camchrome (1036): only a fallback for a browser that never answers. Posted at once it
++  // ran before the browser's reply, filled the list and fired voiceschanged, and the reply
++  // fired it a second time; stock Chrome fires it once per page.
+   context->GetTaskRunner(TaskType::kMiscPlatformAPI)
+-      ->PostTask(FROM_HERE, BindOnce(&SpeechSynthesis::BackfillPersonaVoices,
+-                                     WrapPersistent(this)));
++      ->PostDelayedTask(FROM_HERE,
++                        BindOnce(&SpeechSynthesis::BackfillPersonaVoices,
++                                 WrapPersistent(this)),
++                        base::Seconds(1));
+ }
+ 
+ void SpeechSynthesis::BackfillPersonaVoices() {

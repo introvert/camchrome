@@ -108,3 +108,15 @@
 1031-webgl-persona-size-limits.patch
 1032-navigator-property-order.patch
 1033-third-party-cookies-chrome-default.patch
+1034-webrtc-udp-follows-context-proxy.patch
+1035-android-persona-tts-warmup.patch
+1036-speech-voiceschanged-once.patch
+1037-canvas-noise-busy-pixels-only.patch
+1038-noise-keeps-channel-relations.patch
+1039-android-persona-navigator-platform.patch
+1040-android-persona-api-surface.patch
+1041-android-persona-window-global-order.patch
+1042-android-persona-voices.patch
+1043-android-persona-avail-screen.patch
+1044-android-persona-nfc-permission.patch
+1045-lastmodified-persona-timezone.patch

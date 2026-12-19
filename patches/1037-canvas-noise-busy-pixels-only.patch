@@ -1,0 +1,155 @@
+camchrome: canvas readback noise only where real rasterisers differ, never on a flat fill.
+
+060 skipped the noise only when the WHOLE readback was one colour. A canvas with a glyph on a
+flat fill is not uniform, so each flat pixel kept its 1/171 chance of a changed low bit.
+browserscan draws an "H" on a 21x120 rgba(102,102,102,0.4) fill and lists every pixel whose red
+channel is not 102: stock Chrome returns only glyph pixels (all inside its expected set, class
+"0"); camchrome returned extra background pixels (indices 67, 240, 367, 1002, 1414, 1450 under
+every persona), which its server classifies as an anti-detect canvas (class "12"/"14").
+
+A pixel is now eligible only when fewer than a quarter of its 5x5 neighbours share its colour
+(compared without the low bit, which is the only bit the noise sets, so a second pass decides
+the same way and 1013's idempotence holds). Flat fills, solid stroke interiors and the background
+next to a straight edge are left exactly as drawn; anti-aliased edges, thin lines and gradients
+stay eligible. Measured on stock 159's pixels: browserscan's canvas keeps 0 eligible background
+pixels outside its expected set (was 2463); the FingerprintJS text, geometry and 64x64 gradient
+canvases keep 2790, 1250 and 4094 eligible pixels, so every persona still changes their hash.
+
+The neighbourhood is read only for pixels the hash already selected (1 in 171), so the cost is
+negligible. A getImageData of a sub-rectangle reads a 2-pixel margin around it, so a pixel at
+the rectangle's edge decides exactly as in a read of the whole canvas.
+
+--- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
++++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+@@ -145,6 +145,7 @@
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ #include "third_party/blink/renderer/platform/wtf/math_extras.h"
+ #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
++#include "third_party/skia/include/core/SkBitmap.h"
+ #include "third_party/skia/include/core/SkCanvas.h"
+ #include "third_party/skia/include/core/SkColor.h"
+ #include "third_party/skia/include/core/SkColorSpace.h"
+@@ -1632,7 +1633,36 @@
+                                    : nullptr;
+       uint64_t effective_seed = ungoogled::GetFarbleSeed64(
+           origin ? origin->RegistrableDomain().Utf8() : std::string());
+-      StaticBitmapImage::ShuffleSubchannelColorData(image_data_pixmap.addr(), image_data_pixmap.info(), sx, sy, effective_seed);
++      // camchrome (1037): for a sub-rectangle, read the 2 pixels around it as well, so the
++      // noise's neighbourhood test decides as it would in a read of the whole canvas.
++      SkBitmap cc_margin;
++      const void* cc_m_addr = nullptr;
++      size_t cc_m_rb = 0;
++      int cc_mx = 0, cc_my = 0, cc_mw = 0, cc_mh = 0;
++      const gfx::Size cc_cs = snapshot->Size();
++      if (sx > 0 || sy > 0 || static_cast<int64_t>(sx) + sw < cc_cs.width() ||
++          static_cast<int64_t>(sy) + sh < cc_cs.height()) {
++        const int64_t l = std::max<int64_t>(0, static_cast<int64_t>(sx) - 2);
++        const int64_t t = std::max<int64_t>(0, static_cast<int64_t>(sy) - 2);
++        const int64_t r = std::min<int64_t>(cc_cs.width(), static_cast<int64_t>(sx) + sw + 2);
++        const int64_t b = std::min<int64_t>(cc_cs.height(), static_cast<int64_t>(sy) + sh + 2);
++        if (r > l && b > t &&
++            cc_margin.tryAllocPixels(image_data_pixmap.info().makeWH(
++                static_cast<int>(r - l), static_cast<int>(b - t))) &&
++            snapshot->PaintImageForCurrentFrame().readPixels(
++                cc_margin.info(), cc_margin.getPixels(), cc_margin.rowBytes(),
++                static_cast<int>(l), static_cast<int>(t))) {
++          cc_m_addr = cc_margin.getPixels();
++          cc_m_rb = cc_margin.rowBytes();
++          cc_mx = static_cast<int>(l);
++          cc_my = static_cast<int>(t);
++          cc_mw = static_cast<int>(r - l);
++          cc_mh = static_cast<int>(b - t);
++        }
++      }
++      StaticBitmapImage::ShuffleSubchannelColorData(
++          image_data_pixmap.addr(), image_data_pixmap.info(), sx, sy, effective_seed,
++          /*bottom_up=*/false, 0, 0, -1, -1, cc_m_addr, cc_m_rb, cc_mx, cc_my, cc_mw, cc_mh);
+     }
+   }
+ 
+--- a/third_party/blink/renderer/platform/graphics/static_bitmap_image.cc
++++ b/third_party/blink/renderer/platform/graphics/static_bitmap_image.cc
+@@ -125,7 +125,7 @@
+ }
+ 
+ // set the component to maximum-delta if it is >= maximum, or add to existing color component (color + delta)
+-void StaticBitmapImage::ShuffleSubchannelColorData(const void *addr, const SkImageInfo& info, int srcX, int srcY, uint64_t effective_seed, bool bottom_up, int clip_x, int clip_y, int clip_w, int clip_h) {
++void StaticBitmapImage::ShuffleSubchannelColorData(const void *addr, const SkImageInfo& info, int srcX, int srcY, uint64_t effective_seed, bool bottom_up, int clip_x, int clip_y, int clip_w, int clip_h, const void* margin_addr, size_t margin_row_bytes, int margin_x, int margin_y, int margin_w, int margin_h) {
+   // clearcote: the buffer IS the region. `info` describes the pixels handed to us; srcX/srcY
+   // say WHERE that region sits on the canvas. The previous `info.width() - srcX` conflated
+   // size with origin, so at the getImageData exit -- where info is the sw x sh region and
+@@ -266,6 +266,53 @@
+       if (bpp == 4 && p[3] == 0) {
+         continue;
+       }
++      // camchrome (1037): only where real rasterisers differ. A pixel that shares its colour
++      // with a quarter or more of its 5x5 neighbours sits in a flat fill, a solid stroke or
++      // the background beside a straight edge: byte-identical on every machine, so a changed
++      // bit there is noise no GPU or font stack produces (browserscan lists such pixels and
++      // classifies the canvas as an anti-detect one). Anti-aliased edges, thin lines and
++      // gradients stay eligible. Compared without the low bit, the only bit set below, so
++      // a second pass over noised pixels decides the same way (1013's idempotence).
++      {
++        int cc_eq = 0;
++        int cc_n = 0;
++        for (int dy = -2; dy <= 2; ++dy) {
++          for (int dx = -2; dx <= 2; ++dx) {
++            if (dx == 0 && dy == 0) {
++              continue;
++            }
++            const int nx = px + dx;
++            const int ny = y + dy;
++            const uint8_t* q = nullptr;
++            if (nx >= x0 && nx < x1 && ny >= y0 && ny < y1) {
++              q = reinterpret_cast<const uint8_t*>(pbase + static_cast<size_t>(ny) * fRowBytes +
++                                                   static_cast<size_t>(nx) * bpp);
++            } else if (margin_addr && !bottom_up) {
++              const int64_t mx = static_cast<int64_t>(srcX) + nx - margin_x;
++              const int64_t my = static_cast<int64_t>(srcY) + ny - margin_y;
++              if (mx >= 0 && mx < margin_w && my >= 0 && my < margin_h) {
++                q = static_cast<const uint8_t*>(margin_addr) +
++                    static_cast<size_t>(my) * margin_row_bytes + static_cast<size_t>(mx) * bpp;
++              }
++            }
++            if (!q) {
++              continue;
++            }
++            ++cc_n;
++            bool same = true;
++            for (size_t c = 0; c < bpp; ++c) {
++              if ((q[c] >> 1) != (p[c] >> 1)) {
++                same = false;
++                break;
++              }
++            }
++            cc_eq += same ? 1 : 0;
++          }
++        }
++        if (cc_n == 0 || cc_eq * 4 >= cc_n) {
++          continue;
++        }
++      }
+       // camchrome (canvas-grey-stays-grey): a neutral grey pixel must read back
+       // with R==G==B. Flip every colour channel with the SAME bit instead of
+       // three independent bits, so grey stays grey while non-grey content still
+--- a/third_party/blink/renderer/platform/graphics/static_bitmap_image.h
++++ b/third_party/blink/renderer/platform/graphics/static_bitmap_image.h
+@@ -54,7 +54,17 @@
+                                          int clip_x = 0,
+                                          int clip_y = 0,
+                                          int clip_w = -1,
+-                                         int clip_h = -1);
++                                         int clip_h = -1,
++                                         // camchrome (1037): optional pixels around a
++                                         // sub-rectangle read (same format, absolute canvas
++                                         // origin margin_x/margin_y), so the neighbourhood
++                                         // test sees what a full read would see.
++                                         const void* margin_addr = nullptr,
++                                         size_t margin_row_bytes = 0,
++                                         int margin_x = 0,
++                                         int margin_y = 0,
++                                         int margin_w = 0,
++                                         int margin_h = 0);
+ 
+   bool IsStaticBitmapImage() const override { return true; }
+ 

@@ -1,0 +1,131 @@
+camchrome: an Android persona's voice list arrives after a TTS warm-up, as on a phone.
+
+Android Chrome builds its voice list lazily (TtsPlatformImpl.java): the first speechSynthesis use
+in the browser's life binds the default TTS engine, then an AsyncTask asks it
+isLanguageAvailable() for every system locale before voicesChanged fires. A page in a fresh
+browser reads [] and waits; later pages get the cached list at once. The persona answered within
+milliseconds, so a fresh session read all its voices in the first second, and browserscan's
+server marked the operating system as wrong ("Different operating systems").
+
+  * Under an Android persona the browser process holds the first voice list back for 1.5 to 3 s
+    from the first request (up to 1 s of it seeded per persona, up to 0.5 s random per launch),
+    then sends it to every waiting page with one voiceschanged. Afterwards it answers at once.
+  * The renderer's immediate backfill (170) stands down for an Android persona so it cannot
+    pre-empt the warm-up.
+  * Every other persona, and no persona, is unchanged.
+
+--- a/content/browser/speech/speech_synthesis_impl.cc
++++ b/content/browser/speech/speech_synthesis_impl.cc
+@@ -5,6 +5,10 @@
+ #include "content/browser/speech/speech_synthesis_impl.h"
+ 
+ #include "base/command_line.h"
++#include "base/functional/bind.h"
++#include "base/rand_util.h"
++#include "base/task/sequenced_task_runner.h"
++#include "base/time/time.h"
+ #include "components/ungoogled/persona_profile.h"
+ #include "content/browser/media/audio_stream_monitor.h"
+ #include "content/browser/renderer_host/render_frame_host_impl.h"
+@@ -107,6 +111,27 @@
+ // Settings::AcceptLanguages() and parsed there into navigator.languages. Both
+ // speech emission paths read this one field, so neither invents its own idea
+ // of the persona locale.
++// camchrome (1035): how long an Android persona's TTS engine is still warming up. Android
++// Chrome binds the default engine on the first speechSynthesis use in the browser's life and
++// then asks it about every system locale before the list exists, so a page in a fresh
++// browser reads [] and gets voiceschanged later; later pages get the list at once. The clock
++// starts at the first request in this browser process. Zero for every other persona.
++base::TimeDelta AndroidPersonaTtsWarmupRemaining() {
++  if (ungoogled::GetPersonaPlatform() != ungoogled::PersonaPlatform::kAndroid) {
++    return base::TimeDelta();
++  }
++  static base::TimeTicks ready_at;
++  if (ready_at.is_null()) {
++    // 1.5 s plus up to 1 s that belongs to the persona (a given phone and engine are
++    // consistently fast or slow) plus up to 0.5 s of launch-to-launch jitter.
++    const uint64_t seed = ungoogled::CurrentPersona().persona_seed;
++    const int ms = 1500 + static_cast<int>((seed >> 23) % 1001) + base::RandIntInclusive(0, 500);
++    ready_at = base::TimeTicks::Now() + base::Milliseconds(ms);
++  }
++  const base::TimeDelta left = ready_at - base::TimeTicks::Now();
++  return left.is_positive() ? left : base::TimeDelta();
++}
++
+ std::string PersonaAcceptLanguages(WebContents* web_contents) {
+   if (!web_contents)
+     return std::string();
+@@ -196,6 +221,28 @@
+   mojo::Remote<blink::mojom::SpeechSynthesisVoiceListObserver> observer(
+       std::move(pending_observer));
+ 
++  // camchrome (1035): an Android persona's engine is still warming up; this page gets the
++  // list with the others when it is ready, with one voiceschanged.
++  if (const base::TimeDelta warmup = AndroidPersonaTtsWarmupRemaining();
++      warmup.is_positive()) {
++    observer_set_.Add(std::move(observer));
++    if (!android_tts_flush_pending_) {
++      android_tts_flush_pending_ = true;
++      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++          FROM_HERE,
++          base::BindOnce(
++              [](base::WeakPtr<SpeechSynthesisImpl> self) {
++                if (self) {
++                  self->android_tts_flush_pending_ = false;
++                  self->OnVoicesChanged();
++                }
++              },
++              weak_factory_.GetWeakPtr()),
++          warmup);
++    }
++    return;
++  }
++
+   std::vector<VoiceData> voices;
+   TtsController::GetInstance()->GetVoices(browser_context_, GURL(), &voices);
+   // While the platform voices are still loading the list is not known yet, so
+@@ -263,6 +310,10 @@
+ }
+ 
+ void SpeechSynthesisImpl::OnVoicesChanged() {
++  // camchrome (1035): a platform change during the warm-up waits for the pending flush.
++  if (android_tts_flush_pending_) {
++    return;
++  }
+   std::vector<VoiceData> voices;
+   TtsController::GetInstance()->GetVoices(browser_context_, GURL(), &voices);
+   for (auto& observer : observer_set_)
+--- a/content/browser/speech/speech_synthesis_impl.h
++++ b/content/browser/speech/speech_synthesis_impl.h
+@@ -6,6 +6,7 @@
+ #define CONTENT_BROWSER_SPEECH_SPEECH_SYNTHESIS_IMPL_H_
+ 
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "content/public/browser/global_routing_id.h"
+ #include "content/public/browser/tts_controller.h"
+ #include "mojo/public/cpp/bindings/receiver_set.h"
+@@ -53,6 +54,10 @@
+ 
+   mojo::ReceiverSet<blink::mojom::SpeechSynthesis> receiver_set_;
+   mojo::RemoteSet<blink::mojom::SpeechSynthesisVoiceListObserver> observer_set_;
++
++  // camchrome (1035): a delayed OnVoicesChanged() is pending for the Android TTS warm-up.
++  bool android_tts_flush_pending_ = false;
++  base::WeakPtrFactory<SpeechSynthesisImpl> weak_factory_{this};
+ };
+ 
+ }  // namespace content
+--- a/third_party/blink/renderer/modules/speech/speech_synthesis.cc
++++ b/third_party/blink/renderer/modules/speech/speech_synthesis.cc
+@@ -128,6 +128,10 @@
+     return;
+   if (!ungoogled::PersonaActive())
+     return;
++  // camchrome (1035): an Android persona's list comes from the browser after the TTS
++  // warm-up; filling it here at once would undo that.
++  if (ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid)
++    return;
+   ExecutionContext* context = GetExecutionContext();
+   if (!context)
+     return;

@@ -1,0 +1,32 @@
+camchrome: an Android persona's navigator.platform is "Linux armv81", as Chrome for Android's.
+
+Chrome for Android hardcodes the reduced platform string "Linux armv81" (the digit one; Blink's
+GetReducedNavigatorPlatform() in navigator_base.cc) on every device, an x86_64 emulator included.
+The Android persona returned "Linux armv8l" (letter l, what an old unreduced 32-bit build read
+from uname), in the window and in workers. Measured on Chromium 159.0.8154.0 for Android
+(Pixel 7 emulator, Android 14): "Linux armv81".
+
+--- a/third_party/blink/renderer/core/execution_context/navigator_base.cc
++++ b/third_party/blink/renderer/core/execution_context/navigator_base.cc
+@@ -50,7 +50,8 @@
+   } else if (custom_platform == "macos") {
+     return "MacIntel";
+   } else if (custom_platform == "android") {
+-    return "Linux armv8l";
++    // camchrome (1039): Chrome for Android's reduced platform, digit one.
++    return "Linux armv81";
+   }
+ }
+ #if BUILDFLAG(IS_ANDROID)
+--- a/third_party/blink/renderer/core/frame/navigator.cc
++++ b/third_party/blink/renderer/core/frame/navigator.cc
+@@ -55,7 +55,8 @@
+     } else if (custom_platform == "macos") {
+       return "MacIntel";
+     } else if (custom_platform == "android") {
+-      return "Linux armv8l";
++      // camchrome (1039): Chrome for Android's reduced platform, digit one.
++      return "Linux armv81";
+     }
+   }
+ 
