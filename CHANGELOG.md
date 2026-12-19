@@ -4,7 +4,7 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
-## 159.0.8154.112-camchrome.2 (unreleased)
+## 159.0.8154.112-camchrome.2 (2026-12-19)
 
 ungoogled-chromium 159.0.8154.112-1, Windows overlay 159.0.8154.112-1.1. Linux x64 and arm64 (arm64 is
 cross-compiled and not run here). Found by comparing camchrome with stock Chrome 159 on the same
@@ -59,7 +59,28 @@ difference).
 - macOS: needs a Mac (see .1).
 
 ### Checked against .1
-To be filled in.
+`tools/release_check.py` on the released .1 and on this build on the same host (2026-12-19), Linux
+x64. `tools/compare_releases.py`: **no regressions**.
+
+| Check | .1 | .2 |
+|---|---|---|
+| Clearcote audit, Windows | 255/255 agree | 257/257 agree |
+| Clearcote audit, Linux | 234/235 agree | 236/237 agree |
+| Clearcote audit, Android | 212/212 agree | 214/214 agree |
+| Clearcote audit, macOS | 240/240 agree | 242/242 agree |
+| fingerprint_selftest, Windows / Linux / Android / macOS | 72 / 68 / 72 / 68 pass, 0 fail | 72 / 68 / 72 / 68 pass, 0 fail |
+| ua_selftest | 12 pass | 12 pass |
+| network_selftest | 15 pass | 16 pass (2 QUIC checks skipped: no `aioquic`) |
+| persona validator, 5,000 seeds per OS | 0 errors | 0 errors |
+
+- The audit scores two more checks per persona on .2 (WebRTC now gathers); all agree.
+- network_selftest: the three relay tests first failed on .2 because they forbade any host
+  candidate; 1030 adds the mDNS one by design. They now forbid a host *address*, and pass on both
+  builds; the new `webrtc-no-relay-mdns-only` passes on .2 and fails on .1 (no candidate).
+- Fails on both: the Linux audit's "desktop client hints are filled in" (stock's empty
+  `platformVersion`).
+- Against stock Chrome for Testing 159.0.8154.112: `tls_compare.py` identical (no persona,
+  Windows, Android); `render_compare.py` the same persona-only differences as .1.
 
 ## 159.0.8154.112-camchrome.1 (2026-12-19)
 
