@@ -1,0 +1,32 @@
+camchrome: an Android persona's window globals come in Chrome for Android's order.
+
+Desktop builds create a page's JavaScript context from the V8 context snapshot; Android builds
+never use one (use_v8_context_snapshot excludes is_android in v8_context_snapshot.gni), so Blink
+installs every interface at context creation, and Object.getOwnPropertyNames(window) lists them
+in another order: on Chromium 159 for Android the runtime-enabled group (webkitSpeechRecognition*,
+WebSocketStream, Viewport, ...) follows the ECMAScript globals directly, where a desktop build
+lists Option, Image, Audio and the snapshot's interfaces first. That order read as a desktop
+build claiming Android.
+
+An Android persona now creates the main-world context without the snapshot, the path every
+Android build takes (and the one Blink already falls back to, e.g. for XML documents).
+
+--- a/third_party/blink/renderer/bindings/core/v8/local_window_proxy.cc
++++ b/third_party/blink/renderer/bindings/core/v8/local_window_proxy.cc
+@@ -387,8 +387,14 @@
+     Document* document = GetFrame()->GetDocument();
+ 
+     v8::Local<v8::Object> global_proxy = global_proxy_.Get(isolate);
+-    context = V8ContextSnapshot::CreateContextFromSnapshot(
+-        isolate, World(), global_proxy, document);
++    // camchrome (1041): Android builds have no context snapshot, so their window globals
++    // come in the order a context built from templates gives. An Android persona takes that
++    // path too.
++    if (!(ungoogled::PersonaActive() &&
++          ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid)) {
++      context = V8ContextSnapshot::CreateContextFromSnapshot(
++          isolate, World(), global_proxy, document);
++    }
+     context_was_created_from_snapshot_ = !context.IsEmpty();
+ 
+     // Even if we enable V8 context snapshot feature, we may hit this branch

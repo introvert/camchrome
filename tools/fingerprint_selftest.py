@@ -129,6 +129,90 @@ function alphaGreyProbe() {
   return {alphaZeroNotBlack, greyTinted};
 }
 
+// 1037/1038: the noise must not create values no rasteriser makes.
+function noiseInvariants() {
+  const out = {};
+  // Two hard-edged flat fills: exactly two colours, whatever the persona.
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = '#3a7'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#c52'; x.fillRect(32, 0, 32, 64);
+  const d = x.getImageData(0, 0, 64, 64).data;
+  let other = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2] + ',' + d[i + 3];
+    if (k !== '51,170,119,255' && k !== '204,85,34,255') other++;
+  }
+  out.twoColourOther = other;
+  // A red triangle in WebGL: premultiplied output has R == A and G == B == 0 everywhere.
+  const g = document.createElement('canvas'); g.width = 41; g.height = 41;
+  const gl = g.getContext('webgl');
+  if (gl) {
+    const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}'));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision mediump float;void main(){gl_FragColor=vec4(1,0,0,1);}'));
+    gl.linkProgram(pr); gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 1, -1, -1, 1, -1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const b = new Uint8Array(41 * 41 * 4); gl.readPixels(0, 0, 41, 41, gl.RGBA, gl.UNSIGNED_BYTE, b);
+    let bad = 0, edge = 0;
+    for (let i = 0; i < b.length; i += 4) {
+      if (b[i] !== b[i + 3] || b[i + 1] || b[i + 2]) bad++;
+      if (b[i + 3] > 0 && b[i + 3] < 255) edge++;
+    }
+    out.webglRedBad = bad; out.webglRedEdge = edge;
+  }
+  return out;
+}
+
+// 1039-1043: what Chrome for Android exposes, and how its methods answer on a normal page
+// (reference: Chromium 159 for Android on an Android 14 Pixel 7 emulator, docs/ANDROID-REFERENCE.md).
+async function androidSurface() {
+  const settle = async (f, ms = 3000) => {
+    try { await Promise.race([f(), new Promise((_, j) => setTimeout(() => j({name: 'PENDING'}), ms))]); return 'resolved'; }
+    catch (e) { return (e && e.name) || String(e); }
+  };
+  const keys = Object.getOwnPropertyNames(window);
+  const has = n => n in window;
+  return {
+    platform: navigator.platform,
+    present: {orientation: 'orientation' in window, onorientationchange: 'onorientationchange' in window,
+              contacts: 'contacts' in navigator, ContactsManager: has('ContactsManager'),
+              NDEFReader: has('NDEFReader'), ContentIndex: has('ContentIndex'),
+              getDigitalGoodsService: has('getDigitalGoodsService'),
+              connectionType: !!navigator.connection && 'type' in navigator.connection},
+    absent: {registerProtocolHandler: !('registerProtocolHandler' in navigator), CaptureController: !has('CaptureController'),
+             PressureObserver: !has('PressureObserver'), LanguageModel: !has('LanguageModel'),
+             Summarizer: !has('Summarizer'), Translator: !has('Translator'),
+             FileSystemObserver: !has('FileSystemObserver'), install: !('install' in navigator),
+             HTMLInstallElement: !has('HTMLInstallElement'), SpeechRecognitionPhrase: !has('SpeechRecognitionPhrase')},
+    connection: navigator.connection && {type: navigator.connection.type, downlinkMax: String(navigator.connection.downlinkMax)},
+    ndefScan: has('NDEFReader') ? await settle(() => new NDEFReader().scan()) : 'absent',
+    digitalGoods: has('getDigitalGoodsService') ? await settle(() => getDigitalGoodsService('https://play.google.com/billing')) : 'absent',
+    contactsProps: navigator.contacts ? await settle(() => navigator.contacts.getProperties()) : 'absent',
+    // A context built without the snapshot (as on Android) lists the runtime-enabled group first.
+    speechBeforeOption: keys.indexOf('webkitSpeechRecognition') >= 0 &&
+                        keys.indexOf('webkitSpeechRecognition') < keys.indexOf('Option'),
+    systemBars: screen.height - screen.availHeight, availWidthFull: screen.availWidth === screen.width,
+  };
+}
+
+// 1036: one voiceschanged per page, as stock Chrome fires.
+function voicesEvents() {
+  return new Promise(resolve => {
+    const seen = [];
+    speechSynthesis.addEventListener('voiceschanged', () => seen.push(speechSynthesis.getVoices().length));
+    speechSynthesis.getVoices();
+    setTimeout(() => {
+      const v = speechSynthesis.getVoices();
+      resolve({events: seen.length, seen, voices: v.length,
+               first: v[0] ? [v[0].name, v[0].lang, v[0].default] : null});
+    }, 3500);
+  });
+}
+
 function readPixelsSentinel() {
   const c = document.createElement('canvas'); c.width = 4; c.height = 4;
   const gl = c.getContext('webgl');
@@ -424,6 +508,14 @@ async function collectMain(workerUrl) {
   o.canvas = canvasProbe();
   o.canvasAgain = canvasProbe();
   o.alphaGrey = alphaGreyProbe();
+  try { o.noiseInv = noiseInvariants(); } catch (e) { o.noiseInvError = String(e); }
+  try { o.voicesEv = await voicesEvents(); } catch (e) { o.voicesEvError = String(e); }
+  try { o.androidSurface = await androidSurface(); } catch (e) { o.androidSurfaceError = String(e); }
+  // 1045: document.lastModified is local time in the same timezone as Date.
+  { const d = new Date(), m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d)/.exec(document.lastModified);
+    o.lastModified = {raw: document.lastModified, hour: m ? +m[4] : null, dateHour: d.getHours(),
+                      minute: m ? +m[5] : null, dateMinute: d.getMinutes()}; }
+  try { o.nfcPermission = (await navigator.permissions.query({name: 'nfc'})).state; } catch (e) { o.nfcPermission = 'error ' + e.name; }
   o.readPixels = readPixelsSentinel();
   try { o.roundTrip = await readbackRoundTrip(); } catch (e) { o.roundTripError = String(e); }
   try { o.text = await textProbe(); } catch (e) { o.textError = String(e); }
@@ -804,6 +896,44 @@ def evaluate(a: dict, a_again: dict, b: dict, args, validator: tuple[int, str] |
     rep.add("canvas-alpha-zero-reads-black", "986", m["alphaGrey"]["alphaZeroNotBlack"] == 0,
             m["alphaGrey"])
     rep.add("canvas-grey-stays-grey", "986", m["alphaGrey"]["greyTinted"] == 0, m["alphaGrey"])
+    ni = m.get("noiseInv") or {}
+    rep.add("canvas-two-flat-fills-two-colours", "1037", ni.get("twoColourOther") == 0, ni)
+    if "webglRedBad" in ni:
+        rep.add("webgl-red-edges-keep-r-equals-a", "1038", ni["webglRedBad"] == 0, ni)
+    ve = m.get("voicesEv") or {}
+    if args.platform == "android" and not args.stock:
+        # 1042: Chrome for Android announces an empty list first, then the full one.
+        seen = ve.get("seen") or []
+        rep.add("voiceschanged-at-most-once", "1036, 1042",
+                len(seen) <= 2 and (len(seen) < 2 or seen[0] == 0), ve)
+        rep.add("android-voices-google-tts", "1042",
+                ve.get("voices") == 64 and ve.get("first") == ["Bulgarian Bulgaria", "bg_BG", True], ve)
+    else:
+        rep.add("voiceschanged-at-most-once", "1036", ve.get("events", 99) <= 1, ve)
+    lm = m.get("lastModified") or {}
+    rep.add("lastmodified-in-date-timezone", "1045",
+            lm.get("hour") == lm.get("dateHour") and
+            abs((lm.get("minute") or 0) - (lm.get("dateMinute") or 0)) <= 1, lm)
+    an = m.get("androidSurface") or {}
+    if args.platform == "android" and not args.stock:
+        rep.add("android-platform-armv81", "1039", an.get("platform") == "Linux armv81", an.get("platform"))
+        missing = [k for k, v in (an.get("present") or {}).items() if not v]
+        rep.add("android-apis-present", "1040", not missing and bool(an.get("present")), missing)
+        extra = [k for k, v in (an.get("absent") or {}).items() if not v]
+        rep.add("android-desktop-apis-absent", "1040", not extra and bool(an.get("absent")), extra)
+        rep.add("android-connection-wifi", "1040",
+                an.get("connection") == {"type": "wifi", "downlinkMax": "Infinity"}, an.get("connection"))
+        answers = {k: an.get(k) for k in ("ndefScan", "digitalGoods", "contactsProps")}
+        rep.add("android-api-answers", "1040",
+                # With a user gesture (CDP evaluates with one) the phone's NFC prompt opens and
+                # waits; outside a trusted web activity Digital Goods is unsupported.
+                answers == {"ndefScan": "PENDING", "digitalGoods": "OperationError",
+                            "contactsProps": "resolved"}, answers)
+        rep.add("android-window-global-order", "1041", an.get("speechBeforeOption") is True, "")
+        rep.add("android-nfc-permission-prompt", "1044", m.get("nfcPermission") == "prompt",
+                m.get("nfcPermission"))
+        rep.add("android-avail-minus-system-bars", "1043",
+                an.get("systemBars") == 75 and an.get("availWidthFull") is True, an.get("systemBars"))
     tx = m.get("text") or {}
     if args.platform == "windows" and not args.stock:
         # DirectWrite changes the width on nearly every 0.01 px size step (FreeType/Fontations

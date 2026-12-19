@@ -1,0 +1,101 @@
+camchrome: an Android persona's voices: the Google TTS list of an Android 14 phone, announced
+as Chrome for Android announces it.
+
+Measured on Chromium 159.0.8154.0 for Android (Pixel 7 emulator, Android 14 Google Play image,
+Google TTS, English UI): voiceschanged fires at about 45 ms with an EMPTY list, then again at
+about 3 s with 64 voices; the first, "Bulgarian Bulgaria" (bg_BG), is the default. Script
+variants appear as in Locale.toString(): bs_BA_#Cyrl, zh_HK_#Hant, yue_HK_#Hant. The persona
+(1035) announced once, after its warm-up, with a hand-written list of 51 (default bn_BD, no
+bg_BG, no script variants).
+
+  * The voice list is the emulator's 64, in its order, first one default.
+  * During the warm-up a page first gets an empty list (one voiceschanged with 0 voices), then
+    the full list when the warm-up ends, as on the phone.
+
+--- a/components/ungoogled/persona_profile.cc
++++ b/components/ungoogled/persona_profile.cc
+@@ -1157,12 +1157,16 @@
+     // language-only probes answer LANG_AVAILABLE and are skipped), in
+     // Locale.getAvailableLocales() order. name = "<language> <country>" display
+     // names, lang = Locale.toString() (underscore form), voiceURI = name, and
+-    // the first voice is the default (speech_synthesis_impl.cc). This is the
+-    // Google TTS locale set with an English UI; an imported capture overrides it.
++    // the first voice is the default (speech_synthesis_impl.cc). camchrome (1042): the list
++    // of Chromium 159 on an Android 14 Pixel 7 (Google Play image, Google TTS, English UI),
++    // 64 voices; an imported capture overrides it.
+     if (p.voices.empty() || p.voices.front().name.rfind("Microsoft", 0) == 0) {
+       p.voices = {
+-        {"Bangla Bangladesh", "Bangla Bangladesh", "bn_BD", true, true},
++        {"Bulgarian Bulgaria", "Bulgarian Bulgaria", "bg_BG", true, true},
++        {"Bangla Bangladesh", "Bangla Bangladesh", "bn_BD", true, false},
+         {"Bangla India", "Bangla India", "bn_IN", true, false},
++        {"Bosnian Bosnia & Herzegovina", "Bosnian Bosnia & Herzegovina", "bs_BA_#Cyrl", true, false},
++        {"Bosnian Bosnia & Herzegovina", "Bosnian Bosnia & Herzegovina", "bs_BA_#Latn", true, false},
+         {"Czech Czechia", "Czech Czechia", "cs_CZ", true, false},
+         {"Danish Denmark", "Danish Denmark", "da_DK", true, false},
+         {"German Germany", "German Germany", "de_DE", true, false},
+@@ -1181,20 +1185,24 @@
+         {"French France", "French France", "fr_FR", true, false},
+         {"Gujarati India", "Gujarati India", "gu_IN", true, false},
+         {"Hindi India", "Hindi India", "hi_IN", true, false},
++        {"Hindi India", "Hindi India", "hi_IN_#Latn", true, false},
+         {"Hungarian Hungary", "Hungarian Hungary", "hu_HU", true, false},
+-        {"Indonesian Indonesia", "Indonesian Indonesia", "id_ID", true, false},
++        {"Indonesian Indonesia", "Indonesian Indonesia", "in_ID", true, false},
+         {"Italian Italy", "Italian Italy", "it_IT", true, false},
+         {"Japanese Japan", "Japanese Japan", "ja_JP", true, false},
+         {"Javanese Indonesia", "Javanese Indonesia", "jv_ID", true, false},
+         {"Khmer Cambodia", "Khmer Cambodia", "km_KH", true, false},
+         {"Kannada India", "Kannada India", "kn_IN", true, false},
+         {"Korean South Korea", "Korean South Korea", "ko_KR", true, false},
++        {"Latvian Latvia", "Latvian Latvia", "lv_LV", true, false},
+         {"Malayalam India", "Malayalam India", "ml_IN", true, false},
+         {"Marathi India", "Marathi India", "mr_IN", true, false},
+-        {"Norwegian Bokm\u00e5l Norway", "Norwegian Bokm\u00e5l Norway", "nb_NO", true, false},
++        {"Malay Malaysia", "Malay Malaysia", "ms_MY", true, false},
++        {"Norwegian Bokmål Norway", "Norwegian Bokmål Norway", "nb_NO", true, false},
+         {"Nepali Nepal", "Nepali Nepal", "ne_NP", true, false},
+         {"Dutch Belgium", "Dutch Belgium", "nl_BE", true, false},
+         {"Dutch Netherlands", "Dutch Netherlands", "nl_NL", true, false},
++        {"Punjabi India", "Punjabi India", "pa_IN_#Guru", true, false},
+         {"Polish Poland", "Polish Poland", "pl_PL", true, false},
+         {"Portuguese Brazil", "Portuguese Brazil", "pt_BR", true, false},
+         {"Portuguese Portugal", "Portuguese Portugal", "pt_PT", true, false},
+@@ -1202,16 +1210,22 @@
+         {"Russian Russia", "Russian Russia", "ru_RU", true, false},
+         {"Sinhala Sri Lanka", "Sinhala Sri Lanka", "si_LK", true, false},
+         {"Slovak Slovakia", "Slovak Slovakia", "sk_SK", true, false},
+-        {"Sundanese Indonesia", "Sundanese Indonesia", "su_ID", true, false},
++        {"Albanian Albania", "Albanian Albania", "sq_AL", true, false},
++        {"Sundanese Indonesia", "Sundanese Indonesia", "su_ID_#Latn", true, false},
+         {"Swedish Sweden", "Swedish Sweden", "sv_SE", true, false},
++        {"Swahili Kenya", "Swahili Kenya", "sw_KE", true, false},
+         {"Tamil India", "Tamil India", "ta_IN", true, false},
+         {"Telugu India", "Telugu India", "te_IN", true, false},
+         {"Thai Thailand", "Thai Thailand", "th_TH", true, false},
++        {"Turkish Türkiye", "Turkish Türkiye", "tr_TR", true, false},
+         {"Ukrainian Ukraine", "Ukrainian Ukraine", "uk_UA", true, false},
+         {"Urdu Pakistan", "Urdu Pakistan", "ur_PK", true, false},
+         {"Vietnamese Vietnam", "Vietnamese Vietnam", "vi_VN", true, false},
+-        {"Chinese China", "Chinese China", "zh_CN", true, false},
+-        {"Chinese Taiwan", "Chinese Taiwan", "zh_TW", true, false},
++        {"Cantonese Hong Kong", "Cantonese Hong Kong", "yue_HK_#Hant", true, false},
++        {"Chinese China", "Chinese China", "zh_CN_#Hans", true, false},
++        {"Chinese Hong Kong", "Chinese Hong Kong", "zh_HK_#Hans", true, false},
++        {"Chinese Hong Kong", "Chinese Hong Kong", "zh_HK_#Hant", true, false},
++        {"Chinese Taiwan", "Chinese Taiwan", "zh_TW_#Hant", true, false},
+       };
+     }
+     // enumerateDevices: phone-shaped roster.
+--- a/content/browser/speech/speech_synthesis_impl.cc
++++ b/content/browser/speech/speech_synthesis_impl.cc
+@@ -225,6 +225,9 @@
+   // list with the others when it is ready, with one voiceschanged.
+   if (const base::TimeDelta warmup = AndroidPersonaTtsWarmupRemaining();
+       warmup.is_positive()) {
++    // camchrome (1042): Chrome for Android first reports the empty list (voiceschanged with no
++    // voices, about 45 ms in), and the full one when the engine has listed its locales.
++    observer->OnSetVoiceList({});
+     observer_set_.Add(std::move(observer));
+     if (!android_tts_flush_pending_) {
+       android_tts_flush_pending_ = true;

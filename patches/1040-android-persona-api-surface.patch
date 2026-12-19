@@ -1,0 +1,176 @@
+camchrome: an Android persona exposes Chrome for Android's API surface, and its methods answer.
+
+Compared with Chromium 159.0.8154.0 for Android on a Pixel 7 emulator (Android 14), the Android
+persona lacked APIs every Android build ships and had desktop-only ones Android does not:
+
+  * missing: window.orientation / onorientationchange (OrientationEvent), navigator.contacts and
+    ContactAddress / ContactsManager (ContactsManager), NDEFReader / NDEFMessage / NDEFRecord /
+    NDEFReadingEvent (WebNFC), ContentIndex (ContentIndex), getDigitalGoodsService
+    (DigitalGoods), navigator.connection.type / downlinkMax / ontypechange (NetInfoDownlinkMax);
+  * extra: navigator.registerProtocolHandler / unregisterProtocolHandler (NavigatorContentUtils),
+    CaptureController, PressureObserver / PressureRecord (ComputePressure), LanguageModel
+    (AIPromptAPI), Summarizer (AISummarizationAPI), Translator (TranslationAPI),
+    FileSystemObserver, navigator.install (WebAppInstallation), HTMLInstallElement /
+    InstallResultEvent / oninstallresult (InstallElement), SpeechRecognitionPhrase
+    (WebSpeechRecognitionContext).
+
+1008's list of runtime features an Android persona switches gains these. Exposing an API is not
+enough: its methods must answer as on a phone, not kill the tab. Measured on the emulator, on a
+normal https page:
+
+  * NDEFReader.scan() / write(): NotAllowedError "NFC permission request denied." The NFC
+    interface is bound only on Android, and an unbound interface kills the renderer; Linux now
+    binds it and closes the pipe, which Blink reports as the NFC service being unavailable.
+  * getDigitalGoodsService(): OperationError "unsupported context" (not a trusted web activity).
+    Linux now binds a factory that gives exactly that answer (Android and ChromeOS keep theirs).
+  * navigator.contacts.select() with a user gesture: stays pending while the contact picker
+    waits for the user. Linux has no contacts provider and resolved null at once; under an
+    Android persona the request now stays open like an untouched picker. Without a gesture both
+    reject alike (the browser consumes transient activation first).
+  * navigator.connection.downlinkMax: Infinity on wifi (the persona reports wifi).
+
+--- a/content/browser/browser_interface_binders.cc
++++ b/content/browser/browser_interface_binders.cc
+@@ -216,12 +216,14 @@
+ #include "third_party/blink/public/mojom/worker/shared_worker_connector.mojom.h"
+ #include "third_party/blink/public/public_buildflags.h"
+ #include "url/origin.h"
++#include "mojo/public/cpp/bindings/self_owned_receiver.h"
++#include "services/device/public/mojom/nfc.mojom.h"
++#include "third_party/blink/public/mojom/digital_goods/digital_goods.mojom.h"
+ 
+ #if BUILDFLAG(IS_ANDROID)
+ #include "content/browser/android/text_suggestion_host_android.h"
+ #include "content/browser/renderer_host/render_widget_host_view_android.h"
+ #include "content/common/gin_java_bridge.mojom.h"
+-#include "services/device/public/mojom/nfc.mojom.h"
+ #include "third_party/blink/public/mojom/hid/hid.mojom.h"
+ #include "third_party/blink/public/mojom/unhandled_tap_notifier/unhandled_tap_notifier.mojom.h"
+ #else  // BUILDFLAG(IS_ANDROID)
+@@ -292,6 +294,26 @@
+ namespace internal {
+ 
+ namespace {
++// camchrome (1040): Chrome for Android outside a trusted web activity.
++class CamchromeDigitalGoodsFactory : public payments::mojom::DigitalGoodsFactory {
++ public:
++  void CreateDigitalGoods(const std::string& payment_method,
++                          CreateDigitalGoodsCallback callback) override {
++    std::move(callback).Run(
++        payments::mojom::CreateDigitalGoodsResponseCode::kUnsupportedContext,
++        mojo::NullRemote());
++  }
++};
++
++[[maybe_unused]] void BindCamchromeDigitalGoodsFactory(
++    RenderFrameHost*,
++    mojo::PendingReceiver<payments::mojom::DigitalGoodsFactory> receiver) {
++  mojo::MakeSelfOwnedReceiver(std::make_unique<CamchromeDigitalGoodsFactory>(),
++                              std::move(receiver));
++}
++}  // namespace
++
++namespace {
+ 
+ void BindBarcodeDetectionProvider(
+     mojo::PendingReceiver<shape_detection::mojom::BarcodeDetectionProvider>
+@@ -1430,6 +1452,16 @@
+   map->Add<device::mojom::NFC>(
+       &BindRenderFrameHostImpl<&RenderFrameHostImpl::BindNFCReceiver>);
+ #else
++  // camchrome (1040): an Android persona exposes Web NFC. With no binder the request would
++  // kill the renderer; closing the pipe is Blink's "NFC service unavailable" path.
++  map->Add<device::mojom::NFC>(base::BindRepeating(
++      [](RenderFrameHost*, mojo::PendingReceiver<device::mojom::NFC>) {}));
++#if !BUILDFLAG(IS_CHROMEOS)
++  // camchrome (1040): getDigitalGoodsService() answers as Chrome for Android does outside a
++  // trusted web activity.
++  map->Add<payments::mojom::DigitalGoodsFactory>(
++      base::BindRepeating(&BindCamchromeDigitalGoodsFactory));
++#endif
+   map->Add<blink::mojom::InstalledAppProvider>(
+       &BindRenderFrameHostImpl<
+           &RenderFrameHostImpl::CreateInstalledAppProvider>);
+--- a/content/browser/contacts/contacts_manager_impl.cc
++++ b/content/browser/contacts/contacts_manager_impl.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "content/browser/contacts/contacts_manager_impl.h"
+ 
++#include "components/ungoogled/persona_profile.h"
++
+ #include <memory>
+ #include <utility>
+ #include <vector>
+@@ -118,6 +120,11 @@
+         include_icons,
+         base::BindOnce(&OnContactsSelected, std::move(mojom_callback),
+                        source_id_));
++  } else if (ungoogled::PersonaActive() &&
++             ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    // camchrome (1040): on a phone the picker is now open and waits for the user; there is
++    // no answer until someone picks or cancels.
++    camchrome_open_pickers_.push_back(std::move(mojom_callback));
+   } else {
+     std::move(mojom_callback).Run(std::nullopt);
+   }
+--- a/content/browser/contacts/contacts_manager_impl.h
++++ b/content/browser/contacts/contacts_manager_impl.h
+@@ -5,6 +5,8 @@
+ #ifndef CONTENT_BROWSER_CONTACTS_CONTACTS_MANAGER_IMPL_H_
+ #define CONTENT_BROWSER_CONTACTS_CONTACTS_MANAGER_IMPL_H_
+ 
++#include <vector>
++
+ #include "content/browser/contacts/contacts_provider.h"
+ #include "content/common/content_export.h"
+ #include "content/public/browser/document_service.h"
+@@ -48,6 +50,9 @@
+ 
+   std::unique_ptr<ContactsProvider> contacts_provider_;
+ 
++  // camchrome (1040): requests held open like an untouched contact picker.
++  std::vector<SelectCallback> camchrome_open_pickers_;
++
+   // The source id to use when reporting back UKM statistics.
+   ukm::SourceId source_id_ = ukm::kInvalidSourceId;
+ };
+--- a/content/child/runtime_features.cc
++++ b/content/child/runtime_features.cc
+@@ -501,10 +501,21 @@
+   if (ungoogled::PersonaActive() &&
+       ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
+     for (const char* name : {"EyeDropperAPI", "DocumentPictureInPictureAPI", "FontAccess",
+-                             "WebHID", "CamchromeDesktopOnlyNavigatorApis"}) {
++                             "WebHID", "CamchromeDesktopOnlyNavigatorApis",
++                             // camchrome (1040): desktop-only, absent on Android 159.
++                             "NavigatorContentUtils", "CaptureController",
++                             "ComputePressure", "AIPromptAPI", "AISummarizationAPI",
++                             "TranslationAPI", "FileSystemObserver", "WebAppInstallation",
++                             "InstallElement", "WebSpeechRecognitionContext"}) {
+       WebRuntimeFeatures::EnableFeatureFromString(name, false);
+     }
+     WebRuntimeFeatures::EnableFeatureFromString("BarcodeDetector", true);
++    // camchrome (1040): stable on Android only.
++    for (const char* name : {"OrientationEvent", "ContactsManager",
++                             "ContactsManagerExtraProperties", "WebNFC", "ContentIndex",
++                             "DigitalGoods", "NetInfoDownlinkMax"}) {
++      WebRuntimeFeatures::EnableFeatureFromString(name, true);
++    }
+   }
+ #if BUILDFLAG(IS_ANDROID)
+   WebRuntimeFeatures::EnableAudioOutputDevices(
+--- a/third_party/blink/renderer/modules/netinfo/network_information.cc
++++ b/third_party/blink/renderer/modules/netinfo/network_information.cc
+@@ -97,6 +97,11 @@
+   if (RuntimeEnabledFeatures::NetInfoConstantTypeEnabled()) {
+     return std::numeric_limits<double>::infinity();
+   }
++  // camchrome (1040): a phone persona is on wifi (type() above), whose maximum Chrome for
++  // Android reports as Infinity (unknown subtype), not the host's ethernet link.
++  if (ungoogled::CurrentPersona().mobile) {
++    return std::numeric_limits<double>::infinity();
++  }
+ 
+   if (!IsObserving())
+     return GetNetworkStateNotifier().MaxBandwidth();
