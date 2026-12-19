@@ -698,12 +698,15 @@ def collect(binary: str, flags: list[str], headless: bool, origins: list[str]) -
         out["version"] = browser.version
         cdp = browser.open_page()
         cdp.call("Page.enable")
-        # Geolocation needs a grant; give it through CDP rather than a prompt.
+        # Geolocation needs a grant; give it through CDP rather than a prompt. setPermission
+        # grants that one permission; grantPermissions would also deny every other one for the
+        # origin, which hides the browser's own defaults (NFC "prompt" on Android, 1044).
         for host in origins:
             origin = f"http://{host}:{server.port}"
             try:
-                cdp.call("Browser.grantPermissions",
-                         {"origin": origin, "permissions": ["geolocation"]})
+                cdp.call("Browser.setPermission",
+                         {"origin": origin, "permission": {"name": "geolocation"},
+                          "setting": "granted"})
             except RuntimeError:
                 pass
             cdp.call("Page.navigate", {"url": origin + "/"})

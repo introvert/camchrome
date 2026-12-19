@@ -17,7 +17,7 @@ Document Picture-in-Picture, navigator.keyboard and the like, which phones do no
 listed as known and left out of the verdict.
 
     adb forward tcp:9333 localabstract:chrome_devtools_remote
-    tools/android_reference.py --emu-port 9333 --camchrome build/src/out/Default/chrome
+    tools/android_reference.py --emu-port 9333 --restart-reference --camchrome build/src/out/Default/chrome
 
 Exit status 0 when nothing but known differences remain.
 """
@@ -27,7 +27,11 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import os
+import shutil
+import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -92,6 +96,26 @@ def run(cdp: CDP) -> dict:
     return cdp.evaluate(PROBE)
 
 
+def restart_reference(port: int, adb: str) -> None:
+    """Start the emulator's Chromium fresh, so its TTS engine is cold like a just-launched persona's."""
+    pkg = "org.chromium.chrome"
+    subprocess.run([adb, "shell", "am", "force-stop", pkg], check=True)
+    subprocess.run([adb, "shell", "am", "start", "-n", f"{pkg}/com.google.android.apps.chrome.Main",
+                    "-d", "about:blank"], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([adb, "forward", f"tcp:{port}", "localabstract:chrome_devtools_remote"], check=True,
+                   stdout=subprocess.DEVNULL)
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=2) as r:
+                if any(t.get("type") == "page" for t in json.load(r)):
+                    return
+        except Exception:
+            pass
+        time.sleep(1)
+    raise SystemExit("the emulator's Chromium did not come back")
+
+
 def probe_emulator(port: int) -> dict:
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=10) as r:
         pages = [t for t in json.load(r) if t.get("type") == "page"]
@@ -149,8 +173,13 @@ def main() -> int:
     ap.add_argument("--seed", default="android-reference")
     ap.add_argument("--extra-flag", action="append", default=[])
     ap.add_argument("--json", help="write both probes here")
+    ap.add_argument("--restart-reference", action="store_true",
+                    help="restart the emulator's Chromium first (cold TTS, like a fresh persona)")
+    ap.add_argument("--adb", default=shutil.which("adb") or os.path.expanduser("~/Android/sdk/platform-tools/adb"))
     args = ap.parse_args()
 
+    if args.restart_reference:
+        restart_reference(args.emu_port, args.adb)
     emu = probe_emulator(args.emu_port)
     cam = probe_camchrome(args.camchrome, args.seed, args.extra_flag)
     if args.json:

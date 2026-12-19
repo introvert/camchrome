@@ -54,7 +54,7 @@ adb install -r chrome-android-desktop/apks/ChromePublic.apk
 adb shell am set-debug-app --persistent org.chromium.chrome
 adb shell am start -n org.chromium.chrome/com.google.android.apps.chrome.Main -d about:blank
 adb forward tcp:9333 localabstract:chrome_devtools_remote
-tools/android_reference.py --emu-port 9333 --camchrome build/src/out/Default/chrome
+tools/android_reference.py --emu-port 9333 --restart-reference --camchrome build/src/out/Default/chrome
 ```
 
 What the reference cannot show: it is unbranded Chromium, not Google Chrome (brands, Widevine),
