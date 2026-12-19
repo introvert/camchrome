@@ -4,6 +4,161 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## 159.0.8154.112-camchrome.3 (unreleased)
+
+ungoogled-chromium 159.0.8154.112-1, as .2. Found by reading what browserscan.net, creepjs and
+deviceandbrowserinfo report for .2 next to Chrome for Testing 159 (render_compare), and by
+capturing the requests browserscan's page sends to its own verdict API: its server returns,
+per visit, whether the OS is consistent and which "competitor" class (anti-detect family) the
+canvas and WebGL pixels belong to. Stock gets class 0; .2 got 12 (Windows, Linux) or 14
+(Android) for canvas and 1 for WebGL.
+
+### Fixed
+- **1034 (new):** WebRTC under a persona on a direct connection offered no srflx candidate:
+  1030 turned STUN off whenever `--fingerprint` was set, so browserscan showed WebRTC
+  "disabled" and creepjs "blocked", where stock shows the IP the page already sees. The same
+  rule missed every proxy not on the command line: with a proxy set per browser context over
+  CDP (as Playwright's per-context proxy does) and no persona, .2 sent STUN from this machine
+  and the page got this machine's address as srflx. Now the network service decides from the
+  proxy configuration of the page's own network context: proxied without the SOCKS5 relay or
+  `--webrtc-ip`, no P2P UDP datagram leaves this machine (as on a network that blocks UDP; the
+  mDNS host candidate is still offered); direct, STUN works as in stock. Verified:
+  `network_selftest` `webrtc-persona-direct-srflx` and `webrtc-context-proxy-no-udp` (new;
+  both fail on .2), `webrtc-ip-mock-behind-proxy` (new; passes on both), and the existing
+  relay and `webrtc-no-relay-mdns-only` checks.
+- **1035 (new):** browserscan marked an Android persona's OS as wrong in 4 of 5 fresh
+  sessions. Its page sends the voice count it reads within 1 s of the first `getVoices()`;
+  .2 delivered all 51 voices within milliseconds, while Android Chrome binds the TTS engine
+  lazily and lists the engine's locales before `voiceschanged` fires, so a fresh session reads
+  0. With no voices in that second the check passed 4 of 4. The Android persona now delivers
+  its list 1.5-3 s after the first request of the session (one `voiceschanged`), and at once
+  on later pages. Verified: browserscan's OS check passed 4 of 4 fresh sessions (other seeds);
+  page 1 `voiceschanged` at 1919-2013 ms, page 2 at 1 ms.
+- **1036 (new):** every persona fired `voiceschanged` twice per page (170's renderer backfill
+  ran before the browser's reply, and the reply fired again); stock fires it once. The
+  backfill now waits 1 s and does nothing once the browser has answered. Verified:
+  `fingerprint_selftest` `voiceschanged-at-most-once` (new; fails on .2 for Windows, macOS and
+  Android).
+- **1037 (new):** canvas readback noise changed pixels in flat fills. browserscan draws an "H"
+  on a 21x120 `rgba(102,102,102,0.4)` fill and lists every pixel whose red is not 102: stock
+  returns glyph pixels only, .2 also returned background pixels (indices 67, 240, 367, 1002,
+  1414, 1450, the same under every persona), and its server classified the canvas as
+  competitor 12/14. A pixel is now changed only when fewer than a quarter of its 5x5
+  neighbours share its colour (anti-aliased edges, thin lines, gradients); a sub-rectangle
+  `getImageData` reads a 2-pixel margin so it decides as a full read does. Simulated on stock
+  159's pixels: 0 eligible background pixels outside browserscan's expected set (was 2463),
+  while the FingerprintJS text, geometry and gradient canvases keep 2790, 1250 and 4094
+  eligible pixels. Verified: browserscan canvas class 0 for Windows, Linux and Android
+  personas (was 12/14), pixel list equal to stock's (Linux, Android) or inside the expected set
+  (Windows); `fingerprint_selftest` `canvas-two-flat-fills-two-colours` (new; 23 stray pixels
+  on .2), and `canvas-differs-per-seed` / `-per-site` still pass; the toDataURL → image →
+  getImageData round trip still returns identical bytes.
+- **1038 (new):** WebGL readback noise broke R == A on a premultiplied edge: browserscan draws
+  a red triangle into a 41x41 WebGL canvas and lists pixels whose red differs from alpha;
+  every GPU returns none, .2 returned 3 (an edge pixel (64,0,0,64) read as (65,1,1,64)), and
+  the server classified WebGL as competitor 1. The noise now leaves a colour channel that is 0
+  or equal to alpha (compared without the low bit, so it stays idempotent; grey stays grey).
+  Verified: `fingerprint_selftest` `webgl-red-edges-keep-r-equals-a` (new; 3 bad pixels on
+  .2, 0 now).
+
+- **Android persona against Chromium for Android (new reference).** DevTools phone emulation
+  is desktop Chrome, so it could not show what the Android persona gets wrong. Chromium
+  159.0.8154.0 for Android now runs on an Android 14 Pixel 7 emulator on the build server
+  (setup and findings in `docs/ANDROID-REFERENCE.md`), and `tools/android_reference.py`
+  (new) compares every window and Navigator property in order, the Android-only APIs and
+  their answers, screen, connection and voices. On .2 it found 15 differences; on this build
+  none remain beyond the known device and desktop-Android-build ones.
+- **1039 (new):** `navigator.platform` under an Android persona was `Linux armv8l`; Chrome for
+  Android hardcodes `Linux armv81` (digit one) on every device. Window and workers.
+- **1040 (new):** the Android persona lacked `window.orientation`/`onorientationchange`,
+  Contacts (`navigator.contacts`), Web NFC (`NDEFReader`), ContentIndex,
+  `getDigitalGoodsService` and `navigator.connection.type`/`downlinkMax`, and had
+  desktop-only `registerProtocolHandler`, CaptureController, Compute Pressure, built-in AI
+  (`LanguageModel`, `Summarizer`, `Translator`), `FileSystemObserver`, Web Install and
+  `SpeechRecognitionPhrase`. Now the reverse. The methods answer as on the phone: on Linux
+  the NFC and Digital Goods interfaces had no browser binder (calling them would kill the
+  tab); NFC now closes the pipe, Digital Goods answers `OperationError` "unsupported context",
+  and a contacts picker opened with a gesture stays pending, as an untouched one does.
+- **1041 (new):** `Object.getOwnPropertyNames(window)` came in the desktop build's order.
+  Android builds have no V8 context snapshot (`use_v8_context_snapshot` excludes Android), so
+  their globals come in template order; an Android persona now builds its page context the
+  same way. The common-property order now matches the reference exactly.
+- **1042 (new):** Android voices: the emulator's Google TTS list (64 voices, default
+  `Bulgarian Bulgaria`/`bg_BG`, script variants such as `zh_HK_#Hant`) replaces the
+  hand-written 51, and `voiceschanged` fires first with an empty list, then with the full one,
+  as on the phone (1035's warm-up kept).
+- **1043 (new):** an Android persona's `screen.availHeight` equalled the height (DevTools
+  emulation does that); Chrome for Android leaves out the system bars, 75 CSS px with button
+  and with gesture navigation. The persona validator checks the new rule.
+- **1044 (new):** `navigator.permissions.query({name: "nfc"})` read `denied` under an Android
+  persona (desktop blocks NFC); the phone reads `prompt`. A request with a gesture now waits
+  like an open prompt (handing it to the desktop prompt killed the page's renderer in testing;
+  caught before release by the reference tool).
+- **1045 (new):** `document.lastModified` was formatted in the host's libc timezone (UTC on a
+  server) while `Date` used the persona's: "13:00:49" next to "08:00:49 GMT-0500". It now uses
+  ICU's timezone, as `Date` does; without a persona the value is unchanged. (Found by a survey of
+  other anti-detect Chromium builds; written here.)
+- Verified for 1039-1045: `fingerprint_selftest --platform android` checks
+  `android-platform-armv81`, `android-apis-present`, `android-desktop-apis-absent`,
+  `android-connection-wifi`, `android-api-answers`, `android-window-global-order`,
+  `android-voices-google-tts`, `android-avail-minus-system-bars`, `android-nfc-permission-prompt`
+  (all new, all fail on .2), and `lastmodified-in-date-timezone` for every persona.
+
+### Still open
+- browserscan's OS check under an Android persona passes when browserscan is the first page
+  of a session (3 of 3) and fails on a later page, when the voice list is already loaded
+  (7 of 8 seeds, Pixel and Samsung alike; .2 failed it too). Its engine probe now reads the
+  window and JS features as Chrome 157 with `liedJS`/`liedWindow`, because the desktop-only APIs
+  1040 removed are in its version tables; the persona's globals match Chromium for Android's.
+  Whether a real Android 159 phone gets the same verdict is not verified: the emulator's
+  Chromium never reached browserscan's analysis calls.
+- From the survey of other builds (not changed here): Google's `X-Browser-*` validation
+  headers on Google domains (needs a policy decision; ungoogled removes them); WebGL
+  `getInternalformatParameter(SAMPLES)` over SwiftShader; popups opened with `window.open`
+  sizes clamped to the real screen; `RTCRtpSender.getCapabilities()` codecs follow the host.
+  Each needs a probe before a patch.
+- macOS overlay: `upstream_watch` reports ungoogled-chromium-macos 159.0.8154.112-1.1 (pinned
+  .107-1.1); macOS is not built here.
+- browserscan's WebGL class stays 1 on this host: Chrome for Testing has no WebGL here at all
+  (no GPU, SwiftShader fallback off), so there is no stock reference for its other WebGL
+  checks on this machine. To be compared on a host with a GPU.
+- Real Chrome stable's `ListAccounts` and network-time calls, and BotGuard loading on about
+  half of Google searches (from .2).
+- `--webrtc-ip` without the SOCKS5 relay still sends STUN from this machine (by design, the
+  srflx is rewritten), so a STUN server the page names sees this machine's IP. Use the relay
+  (`--socks5-udp`) behind a proxy.
+- macOS: needs a Mac.
+
+### Checked against .2
+`tools/release_check.py` on the released .2 and on this build's x64 tarball, on the same host
+(2026-12-19). `tools/compare_releases.py`: **no regressions**.
+
+| Check | .2 | .3 |
+|---|---|---|
+| Clearcote audit, Windows | 257/257 agree | 257/257 agree |
+| Clearcote audit, Linux | 236/237 agree | 236/237 agree |
+| Clearcote audit, Android | 214/214 agree | 214/214 agree |
+| Clearcote audit, macOS | 242/242 agree | 242/242 agree |
+| fingerprint_selftest, Windows / Linux / Android / macOS | 72/69/72/68 pass, 4/3/13/4 fail | 76/72/85/72 pass, 0 fail |
+| ua_selftest | 12 pass | 12 pass |
+| network_selftest | 17 pass, 2 fail | 19 pass |
+| persona validator | 0 errors | 0 errors |
+
+- Every check that fails on .2 and passes on .3 is one of the new checks above.
+- Fails on both: the Linux audit's "desktop client hints are filled in" (stock's empty
+  `platformVersion`).
+- `fingerprint_selftest` now grants geolocation with `Browser.setPermission`: its
+  `Browser.grantPermissions` also denied every other permission for the test origin, which hid
+  the browser's own defaults (it made NFC read `denied` on the candidate). Both builds were
+  re-run with the corrected harness.
+- Against stock: `tls_compare.py` identical (no persona, Windows, Android);
+  `fingerprint_selftest --stock` on Chrome for Testing 159.0.8154.112: 51 pass, 0 fail;
+  `android_reference.py --restart-reference`: 0 differences besides the 4 known ones;
+  `render_compare.py`: only the persona's intended differences, and under the Android
+  persona creepjs reads 31% "like headless" (stock phone emulation 50%, .2 56%) and pixelscan
+  "No masking detected".
+- Only Linux x64 was tested here; arm64 is cross-compiled from the same tree.
+
 ## 159.0.8154.112-camchrome.2 (2026-12-19)
 
 ungoogled-chromium 159.0.8154.112-1, Windows overlay 159.0.8154.112-1.1. Linux x64 and arm64 (arm64 is
