@@ -1,13 +1,13 @@
 # Pinned upstreams. Scripts read these KEY=VALUE lines; edit here to move versions.
 
 # ungoogled-chromium tag or commit -> pins the Chromium source tarball (Linux + Windows).
-UG_TAG=158.0.8127.107-1
+UG_TAG=159.0.8154.112-1
 # Platform overlays.
-UGW_TAG=158.0.8127.107-1.1
-UGM_TAG=157.0.8103.78-1.1
+UGW_TAG=159.0.8154.112-1.1
+UGM_TAG=159.0.8154.107-1.1
 
 # Fingerprint patch set vendored into patches/, from clearcotelabs/clearcote-browser
 # (BSD-3-Clause). Written against Chromium 151.0.7922.108; rebased to 157.0.8103.78
 # here, with 987-989 added.
 CLEARCOTE_COMMIT=ac40bdcaeba73d71984c83656a899246a25cb5ba
-PATCHES_BASE=158.0.8127.107
+PATCHES_BASE=159.0.8154.112

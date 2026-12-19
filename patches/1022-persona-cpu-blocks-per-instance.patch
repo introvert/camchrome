@@ -16,7 +16,7 @@ so concurrent instances spread over the machine; the count is still the persona'
  #endif
  #include <cmath>
  #if BUILDFLAG(IS_LINUX)
-@@ -1225,15 +1226,24 @@
+@@ -1241,15 +1242,24 @@
      CPU_ZERO(&have);
      if (want > 0 && sched_getaffinity(0, sizeof(have), &have) == 0 &&
          static_cast<unsigned>(CPU_COUNT(&have)) > want) {

@@ -9,7 +9,7 @@ diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/ch
  #include "base/containers/fixed_flat_map.h"
  #include "base/containers/fixed_flat_set.h"
  #include "base/containers/to_vector.h"
-@@ -4709,6 +4710,7 @@
+@@ -4736,6 +4737,7 @@
  #else
    return nullptr;
  #endif
@@ -17,7 +17,7 @@ diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/ch
  }
  
  void ChromeContentBrowserClient::OverrideWebPreferences(
-@@ -4718,6 +4720,33 @@
+@@ -4745,6 +4747,33 @@
    Profile* profile = GetProfileForWebPreferences(web_contents);
    PrefService* prefs = profile->GetPrefs();
  

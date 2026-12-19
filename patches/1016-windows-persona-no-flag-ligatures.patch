@@ -25,7 +25,7 @@ so a pair renders as two letters while every other emoji sequence still shapes.
  #include "third_party/blink/renderer/platform/fonts/shaping/font_features.h"
  #include "third_party/blink/renderer/platform/fonts/shaping/han_kerning.h"
  #include "third_party/blink/renderer/platform/fonts/shaping/harfbuzz_face.h"
-@@ -308,6 +310,14 @@
+@@ -309,6 +311,14 @@
    }
  }
  
@@ -40,7 +40,7 @@ so a pair renders as two letters while every other emoji sequence still shapes.
  inline bool ShapeRange(hb_buffer_t* buffer,
                         const FontFeatureRanges& font_features,
                         const SimpleFontData* current_font,
-@@ -1058,6 +1068,24 @@
+@@ -1059,6 +1069,24 @@
            font_features);
      }
  

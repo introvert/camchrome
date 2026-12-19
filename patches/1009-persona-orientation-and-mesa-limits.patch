@@ -10,6 +10,18 @@ Clearcote audit on the Linux x64 build after 1003-1008:
 - MAX_VARYING_VECTORS reports the persona GPU's value (Mesa 32) instead of clamping to
   SwiftShader's 31; the GPU query is kept so the read still takes a round trip.
 
+--- a/components/ungoogled/persona_profile.cc
++++ b/components/ungoogled/persona_profile.cc
+@@ -1079,6 +1079,9 @@
+       p.webgl_max_fragment_uniform_vectors = 1024;
+       p.webgl_max_varying_vectors = 32;
+       p.webgl_max_viewport_dim = 16384;
++      // camchrome (1009): ANGLE derives the components limits as 4x the vectors.
++      p.webgl_max_vertex_uniform_components = 4 * p.webgl_max_vertex_uniform_vectors;
++      p.webgl_max_fragment_uniform_components = 4 * p.webgl_max_fragment_uniform_vectors;
+     }
+     // A real Chrome-on-Linux with no speech-dispatcher reports getVoices()==[]; never Windows
+     // SAPI names. Empty is a common, coherent Linux state; drop only the Windows default.
 --- a/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
 +++ b/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
 @@ -22,6 +22,14 @@
@@ -53,18 +65,6 @@ Clearcote audit on the Linux x64 build after 1003-1008:
    return angle_;
  }
  
---- a/components/ungoogled/persona_profile.cc
-+++ b/components/ungoogled/persona_profile.cc
-@@ -1079,6 +1079,9 @@
-       p.webgl_max_fragment_uniform_vectors = 1024;
-       p.webgl_max_varying_vectors = 32;
-       p.webgl_max_viewport_dim = 16384;
-+      // camchrome (1009): ANGLE derives the components limits as 4x the vectors.
-+      p.webgl_max_vertex_uniform_components = 4 * p.webgl_max_vertex_uniform_vectors;
-+      p.webgl_max_fragment_uniform_components = 4 * p.webgl_max_fragment_uniform_vectors;
-     }
-     // A real Chrome-on-Linux with no speech-dispatcher reports getVoices()==[]; never Windows
-     // SAPI names. Empty is a common, coherent Linux state; drop only the Windows default.
 --- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
 +++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
 @@ -361,9 +361,13 @@

@@ -392,7 +392,7 @@ band for the heap. Both switches are forwarded to renderers.
  #endif  // THIRD_PARTY_UNGOOGLED_FINGERPRINTING_SWITCHES_H_
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
-@@ -4012,6 +4012,8 @@
+@@ -4049,6 +4049,8 @@
        switches::kCanvasBridgeAllow,
        switches::kCanvasBridgeDeny,
        switches::kCanvasBridgeFallback,

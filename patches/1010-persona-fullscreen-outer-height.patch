@@ -9,7 +9,7 @@ change size at all; tools/persona_display.py provides one on a display shaped li
 
 --- a/third_party/blink/renderer/core/frame/local_dom_window.cc
 +++ b/third_party/blink/renderer/core/frame/local_dom_window.cc
-@@ -1800,6 +1800,15 @@
+@@ -1789,6 +1789,15 @@
      // position. The clamp to the persona work area is kept, so the window still
      // never claims to be taller than the screen it says it is on.
      int ah = ungoogled::CurrentPersona().avail_screen_height;

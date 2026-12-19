@@ -20,7 +20,7 @@ diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/ch
 index d6c459e549..665491471d 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -374,6 +374,7 @@
+@@ -378,6 +378,7 @@
  #include "content/public/browser/internal_webui_config.h"
  #include "content/public/browser/isolated_web_apps_policy.h"
  #include "content/public/browser/legacy_tech_cookie_issue_details.h"
@@ -28,7 +28,7 @@ index d6c459e549..665491471d 100644
  #include "content/public/browser/navigation_entry.h"
  #include "content/public/browser/navigation_handle.h"
  #include "content/public/browser/network_service_instance.h"
-@@ -4731,7 +4732,19 @@
+@@ -4758,7 +4759,19 @@
    if (ungoogled::CurrentPersona().mobile) {
      const ungoogled::PersonaProfile& cc_p = ungoogled::CurrentPersona();
      web_prefs->viewport_enabled = true;
@@ -60,7 +60,7 @@ index d6c459e549..665491471d 100644
  #include <algorithm>
  #include <memory>
  #include <optional>
-@@ -806,10 +808,16 @@
+@@ -810,10 +812,16 @@
  
    // This assumes a horizontal tabstrip. There is also a hard minimum on the
    // width of the browser defined by `kMainBrowserContentsMinimumWidth`.

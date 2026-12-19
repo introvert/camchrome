@@ -4,6 +4,100 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## 159.0.8154.112-camchrome.1 (2026-12-19)
+
+ungoogled-chromium 159.0.8154.112-1, Windows overlay 159.0.8154.112-1.1. Linux x64 and arm64 (arm64 is cross-compiled and not run here).
+
+### Fixed
+- **Base moved to Chromium 159** (from 158.0.8127.107). Personas now claim 159, one major behind
+  Chrome stable on Windows and macOS (160) and the same version as Linux stable (159.0.8154.112).
+  The base is 159.0.8154.112 (2026-12-17), Chrome 159's second stable security update: .107 has
+  236 security fixes over 158 and .112 16 more, none listed as exploited in the wild (Chrome
+  Releases blog). Of 105 patches, 103 carry over: 21 were refreshed for 159 and 2 were dropped
+  (below); 1029 is new, so the series has 104.
+  On .112, `scripts/rebase-series.sh` applied all 103 in order with no rejected hunk; the 62 that
+  applied with an offset or fuzz were regenerated against the .112 tree, and their added and
+  removed lines are unchanged (only context moved).
+- **Refreshed for upstream changes** (same behaviour intended, new code shape):
+  - 060: `measureText()` now builds its metrics from `shapeText()`; the canvas-bridge override and
+    the persona noise gate were moved into the new body. `ImageDataBuffer::EncodeImage()` passes
+    HDR metadata; the per-site seed is passed after it.
+  - 070: the bridge and persona-limit helpers sit after the new `LINT.IfChange` marker.
+  - 148: the persona device roster is substituted in the reworked enumeration callback (video
+    enumeration mode bookkeeping kept).
+  - 990: DNS aliases are `base::flat_set` now; the relay job follows. The new proactive-pooling
+    path reads aliases through the relay-aware accessor.
+  - 991: the relay-placeholder answer runs before the new concurrent-DNS-request cap.
+  - 1013, 1021, 092, 200, 1007: context-only refreshes (new includes, fontations bridge refs now
+    dereferenced).
+  - 040, 977: `FontFaceCreationType` is a scoped enum now (`FontFaceCreationType::kFamily`).
+  - 050, 130, 140, 960, 988, 995, 1005: regenerated so they apply without fuzz.
+- **965 and 1027 dropped.** V8 159 computes `Math.tanh` with the bundled llvm-libc on every OS
+  instead of the host libm (`v8/src/base/ieee754.cc`), so stock Chrome 159 returns the same bits
+  on Windows, macOS and Linux and there is nothing per-OS to reproduce. llvm-libc's tanh, built
+  from the 159 tree, gives `tanh(0.7, 0.8, 0.9) = 0.6043677771171635, 0.664036770267849,
+  0.7162978701990245` (the correctly rounded values, same with and without FMA).
+  Stock Chrome for Testing 159.0.8154.112 on Linux returns exactly these; stock 158.0.8127.107
+  returned glibc's `0.6043677771171636, 0.6640367702678491` for the first two.
+  `fingerprint_selftest`'s `tanh-last-bit-follows-os` now expects those for every persona and
+  for stock on a 159 engine, and the per-OS libm bits on 158 and older (picked by the engine's
+  major), so it also holds on the 158 release and on the CI's stock Chrome.
+- **1028** keeps working without 965: it now carries the `/proc/self/cmdline` persona read
+  (re-read after the zygote fork) that it used to share with 965.
+- **1023:** Chromium 159 turned Topics and Attribution Reporting off by default itself, so those
+  hunks are gone; Fenced Frames and `navigator.globalPrivacyControl` are still set here. While
+  rebasing, one of the old hunks matched (with fuzz) inside the `SharedWorker` entry and would
+  have removed `SharedWorker`; the regenerated patch does not touch it.
+- **1029 (new):** WebGL readback noise only on rendered pixels. The Clearcote audit's new
+  "pixels the page uploads to a WebGL texture read back unchanged" fills a texture from its own
+  bytes and reads it straight back. Stock Chrome 158 and 159 return all 884 bytes; .2 and the
+  159 build without 1029 changed 2 of them in WebGL 1 and 2, window and worker, under every
+  persona. Each texture and renderbuffer now records whether rendered pixels reached it (a
+  draw, clear, blit, a copy from rendered pixels, or an upload from a canvas, video or
+  ImageBitmap); readPixels perturbs only those. Uploads from a canvas keep the noise, so WebGL
+  cannot hand back the 2D canvas's un-noised pixels. Verified: the audit reads the check as
+  coherent ("884 bytes ... read back identical in webgl, webgl2, worker webgl, worker webgl2"),
+  render coherence 69/69 (was 68/69).
+- **995:** `--fingerprint-brand=edge` on the 159 engine claims Edge 159.0.4402.72, Edge's
+  Windows stable build on 2026-12-18 (edgeupdates.microsoft.com). Without the row it would have
+  reported `159.0.0.0`.
+
+### Still open
+- macOS: ungoogled-chromium-macos has tagged 159.0.8154.107-1.1, not .112. The macOS arm64 build
+  needs a Mac; the last macOS build is 157.
+- Chrome stable on Windows and macOS is 160 (160.0.8195.45); personas claim 159 until
+  ungoogled-chromium tags 160.
+- Linux arm64 is built (cross-compiled) but not run here; only x64 is tested.
+
+### Checked against 158.0.8127.107-camchrome.2
+`tools/release_check.py` on the released .2 and on this build, one after the other on the same
+host (2026-12-19), Linux x64. `tools/compare_releases.py`: **no regressions**.
+
+| Check | .2 | 159.0.8154.112 |
+|---|---|---|
+| Clearcote audit, Windows | 254/255 agree | 255/255 agree |
+| Clearcote audit, Linux | 233/235 agree | 234/235 agree |
+| Clearcote audit, Android | 211/212 agree | 212/212 agree |
+| Clearcote audit, macOS | 239/240 agree | 240/240 agree |
+| fingerprint_selftest, Windows / Linux / Android / macOS | 72 / 68 / 71 / 68 pass, 0 fail | 72 / 68 / 72 / 68 pass, 0 fail |
+| ua_selftest | 12 pass | 12 pass |
+| network_selftest | 15 pass | 15 pass |
+| persona validator, 5,000 seeds per OS | 0 errors | 0 errors |
+
+- Fixed on every persona: the audit's new "pixels the page uploads to a WebGL texture read back
+  unchanged" (1029). On .2 it fails for every persona; the 159 build without 1029 failed it too.
+- Fails on both: the Linux audit's "desktop client hints are filled in" (stock Chrome's empty
+  `platformVersion` on Linux).
+- Against stock Chrome for Testing 159.0.8154.112 on the same host:
+  - `fingerprint_selftest.py --stock`: 48 pass, 0 fail (5 persona-only checks XFAIL by design).
+  - `tls_compare.py`: the ClientHello (JA4 `t13d1517h2`/`t13d1518h2`), HTTP/2 SETTINGS, window
+    update and header order are identical to stock with no persona, a Windows persona and an
+    Android persona.
+  - `render_compare.py` over 19 pages: the differences are the persona's own (platform, phone
+    model, viewport), plus "human" where stock Chrome under automation on this host is called a
+    bot (deviceandbrowserinfo). sannysoft's "Plugins length 0" under the Android persona is what
+    Android Chrome reports (stock with phone emulation keeps the desktop plugins); .2 shows the same.
+
 ## 158.0.8127.107-camchrome.2 (2026-12-04)
 
 ungoogled-chromium 158.0.8127.107-1, Windows overlay 158.0.8127.107-1.1. Linux x64 and arm64.

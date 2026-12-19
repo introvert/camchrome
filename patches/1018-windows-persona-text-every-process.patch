@@ -11,62 +11,9 @@ camchrome: Windows persona text metrics and anti-aliasing in every process; loca
 - local() looked the clone up by its family name; unique names are the full and PostScript
   names ("Carlito Regular", "Carlito-Regular"), which are tried now.
 
---- a/third_party/skia/src/ports/SkFontHost_FreeType.cpp
-+++ b/third_party/skia/src/ports/SkFontHost_FreeType.cpp
-@@ -47,12 +47,31 @@
- #include <array>
- #include <memory>
- #include <atomic>
-+#include <cstdlib>
- 
- // camchrome (1015): glyph coverage levels for 8-bit masks (0 = FreeType's own).
- namespace {
- std::atomic<int> gSkFreeTypeCoverageLevels{0};
- int SkFreeTypeCoverageLevels() {
--    return gSkFreeTypeCoverageLevels.load(std::memory_order_relaxed);
-+    // camchrome (1018): or from CAMCHROME_FT_COVERAGE_LEVELS, which the browser sets for a
-+    // Windows persona before any child process starts; the GPU process, which rasterises the
-+    // glyphs of an accelerated canvas, gets no fingerprint switches.
-+    static const int kFromEnv = [] {
-+        const char* v = getenv("CAMCHROME_FT_COVERAGE_LEVELS");
-+        return v ? atoi(v) : 0;
-+    }();
-+    const int set = gSkFreeTypeCoverageLevels.load(std::memory_order_relaxed);
-+    return set ? set : kFromEnv;
-+}
-+
-+// camchrome (1018): advances from design units scaled by the exact float size, as DirectWrite
-+// computes them, instead of FreeType's linear advance at a size quantized to 1/64 px (26.6).
-+bool SkFreeTypeFloatAdvances() {
-+    static const bool kOn = [] {
-+        const char* v = getenv("CAMCHROME_FT_FLOAT_ADVANCES");
-+        return v && v[0] == '1';
-+    }();
-+    return kOn;
- }
- }  // namespace
- 
-@@ -1394,7 +1413,16 @@
-         }
-     } else {
-         if (fDoLinearMetrics) {
--            const SkScalar advanceScalar = SkFT_FixedToScalar(fFace->glyph->linearHoriAdvance);
-+            SkScalar advanceScalar = SkFT_FixedToScalar(fFace->glyph->linearHoriAdvance);
-+            // camchrome (1018): see SkFreeTypeFloatAdvances(). Stepping a font size by 0.01 px
-+            // then changes a text's width on nearly every step, as on Windows.
-+            if (SkFreeTypeFloatAdvances() && fFace->units_per_EM > 0) {
-+                FT_Fixed units = 0;
-+                if (FT_Get_Advance(fFace, glyph.getGlyphID(),
-+                                   FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING, &units) == 0) {
-+                    advanceScalar = SkIntToScalar(units) * fScale.fX / fFace->units_per_EM;
-+                }
-+            }
-             mx.advance.fX = fMatrix22Scalar.getScaleX() * advanceScalar;
-             mx.advance.fY = fMatrix22Scalar.getSkewY() * advanceScalar;
-         } else {
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
-@@ -1250,6 +1250,15 @@
+@@ -1266,6 +1266,15 @@
      setenv("CLEARCOTE_SHADER_DIALECT", "hlsl", /*overwrite=*/0);
    }
  
@@ -105,3 +52,56 @@ camchrome: Windows persona text metrics and anti-aliasing in every process; loca
      }
    }
    if (!uniquely_identified_font) {
+--- a/third_party/skia/src/ports/SkFontHost_FreeType.cpp
++++ b/third_party/skia/src/ports/SkFontHost_FreeType.cpp
+@@ -49,12 +49,31 @@
+ #include <array>
+ #include <memory>
+ #include <atomic>
++#include <cstdlib>
+ 
+ // camchrome (1015): glyph coverage levels for 8-bit masks (0 = FreeType's own).
+ namespace {
+ std::atomic<int> gSkFreeTypeCoverageLevels{0};
+ int SkFreeTypeCoverageLevels() {
+-    return gSkFreeTypeCoverageLevels.load(std::memory_order_relaxed);
++    // camchrome (1018): or from CAMCHROME_FT_COVERAGE_LEVELS, which the browser sets for a
++    // Windows persona before any child process starts; the GPU process, which rasterises the
++    // glyphs of an accelerated canvas, gets no fingerprint switches.
++    static const int kFromEnv = [] {
++        const char* v = getenv("CAMCHROME_FT_COVERAGE_LEVELS");
++        return v ? atoi(v) : 0;
++    }();
++    const int set = gSkFreeTypeCoverageLevels.load(std::memory_order_relaxed);
++    return set ? set : kFromEnv;
++}
++
++// camchrome (1018): advances from design units scaled by the exact float size, as DirectWrite
++// computes them, instead of FreeType's linear advance at a size quantized to 1/64 px (26.6).
++bool SkFreeTypeFloatAdvances() {
++    static const bool kOn = [] {
++        const char* v = getenv("CAMCHROME_FT_FLOAT_ADVANCES");
++        return v && v[0] == '1';
++    }();
++    return kOn;
+ }
+ }  // namespace
+ 
+@@ -1398,7 +1417,16 @@
+         }
+     } else {
+         if (fDoLinearMetrics) {
+-            const SkScalar advanceScalar = SkFT_FixedToScalar(fFace->glyph->linearHoriAdvance);
++            SkScalar advanceScalar = SkFT_FixedToScalar(fFace->glyph->linearHoriAdvance);
++            // camchrome (1018): see SkFreeTypeFloatAdvances(). Stepping a font size by 0.01 px
++            // then changes a text's width on nearly every step, as on Windows.
++            if (SkFreeTypeFloatAdvances() && fFace->units_per_EM > 0) {
++                FT_Fixed units = 0;
++                if (FT_Get_Advance(fFace, glyph.getGlyphID(),
++                                   FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING, &units) == 0) {
++                    advanceScalar = SkIntToScalar(units) * fScale.fX / fFace->units_per_EM;
++                }
++            }
+             mx.advance.fX = fMatrix22Scalar.getScaleX() * advanceScalar;
+             mx.advance.fY = fMatrix22Scalar.getSkewY() * advanceScalar;
+         } else {

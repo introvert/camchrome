@@ -28,7 +28,7 @@ workers inherit the limit. A host with no more CPUs than the claim is left alone
  #include "content/public/app/initialize_mojo_core.h"
  #include "content/public/common/content_client.h"
  #include "content/public/common/content_constants.h"
-@@ -1197,6 +1202,37 @@
+@@ -1213,6 +1218,37 @@
  std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
    crash_reporter::InitializeCrashKeys();
  

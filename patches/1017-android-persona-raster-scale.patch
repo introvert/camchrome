@@ -21,7 +21,7 @@ screen must hold the phone at that scale: tools/persona_display.py sizes it so.
  
  #include <stddef.h>
  
-@@ -1264,6 +1267,23 @@
+@@ -1280,6 +1283,23 @@
                                 base::NumberToString(persona.screen_width) + "," +
                                     base::NumberToString(persona.screen_height));
        }

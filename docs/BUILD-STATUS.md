@@ -1,13 +1,13 @@
 # Build status per platform
 
-As of 2026-12-03, Chromium `158.0.8127.107` (ungoogled-chromium tag `158.0.8127.107-1`, Windows
-overlay `158.0.8127.107-1.1`), 105 patches.
+As of 2026-12-19, Chromium `159.0.8154.112` (ungoogled-chromium tag `159.0.8154.112-1`, Windows
+overlay `159.0.8154.112-1.1`), 104 patches.
 
 | Target | Patches apply | `gn gen` | Full build links | Local tests | Clearcote audit | Where verified |
 |---|---|---|---|---|---|---|
-| linux-x64 | ✅ 105/105 | ✅ | ✅ official ThinLTO+PGO | fingerprint 68/72/68/71 (Linux, Windows, macOS, Android persona), stock Chrome for Testing 48/48, UA 12/12, network 15/15 (2 skipped) | persona fonts installed: Windows 254/254, macOS 239/239 and Android 211/211 with no finding; Linux 233/234 with the one finding stock Chrome 158 also gets (empty platformVersion) | Ubuntu 24.04 container on a 64-core x64 server, no GPU, Xvfb + openbox via `tools/persona_display.py` |
-| linux-arm64 | ✅ 105/105 | ✅ | ✅ official ThinLTO (no PGO), cross-compiled from x64 | not run (same source as x64; x64 results apply) | not run | same server |
-| mac-arm64 | 157 only | — | 157 ✅ | — | 157: 100/100 | no 158 macOS overlay yet |
+| linux-x64 | ✅ 104/104 | ✅ | ✅ official ThinLTO+PGO | fingerprint 68/72/68/72 (Linux, Windows, macOS, Android persona), stock Chrome for Testing 159 48/48, UA 12/12, network 15/15; TLS and HTTP/2 identical to stock 159 (`tls_compare.py`) | persona fonts installed: Windows 255/255, macOS 240/240 and Android 212/212 with no finding; Linux 234/235 with the one finding stock Chrome also gets (empty platformVersion) | Ubuntu 24.04 container on a 64-core x64 server, no GPU, Xvfb + openbox via `tools/persona_display.py` |
+| linux-arm64 | ✅ 104/104 | ✅ | ✅ official ThinLTO (no PGO), cross-compiled from x64 | not run (same source as x64; x64 results apply) | not run | same server |
+| mac-arm64 | 157 only | — | 157 ✅ | — | 157: 100/100 | 159 needs a Mac (macOS overlay 159.0.8154.107-1.1) |
 | mac-x64 | 157 only | — | — | — | — | — |
 | windows-x64 | not ported | — | — | — | — | needs Clearcote's xwin setup |
 

@@ -35,7 +35,7 @@ index a08f63edaa..d91a3d4e70 100644
  #include <algorithm>
  #include <atomic>
  #include <limits>
-@@ -3842,6 +3845,21 @@
+@@ -3879,6 +3882,21 @@
        *base::CommandLine::ForCurrentProcess();
    PropagateBrowserCommandLineToRenderer(browser_command_line, command_line);
  
@@ -55,11 +55,11 @@ index a08f63edaa..d91a3d4e70 100644
 +  }
 +
    // Pass on the browser locale.
-   const std::string locale =
+   const base::i18n::LanguageTag locale =
        GetContentClient()->browser()->GetApplicationLocale();
 --- a/services/network/p2p/socket_manager.cc
 +++ b/services/network/p2p/socket_manager.cc
-@@ -12,6 +12,7 @@
+@@ -13,6 +13,7 @@
  #include "base/feature_list.h"
  #include "base/functional/bind.h"
  #include "base/memory/raw_ptr.h"
@@ -67,7 +67,7 @@ index a08f63edaa..d91a3d4e70 100644
  #include "base/task/single_thread_task_runner.h"
  #include "base/task/thread_pool.h"
  #include "net/base/address_family.h"
-@@ -28,10 +29,12 @@
+@@ -29,10 +30,12 @@
  #include "net/log/net_log_source.h"
  #include "net/log/net_log_with_source.h"
  #include "net/socket/client_socket_factory.h"
@@ -80,7 +80,7 @@ index a08f63edaa..d91a3d4e70 100644
  #include "services/network/proxy_resolving_client_socket_factory.h"
  #include "services/network/public/cpp/p2p_param_traits.h"
  #include "third_party/webrtc/media/base/rtp_utils.h"
-@@ -392,6 +395,27 @@
+@@ -406,6 +409,27 @@
      std::optional<net::AddressFamily> address_family,
      bool enable_mdns,
      mojom::P2PSocketManager::GetHostAddressCallback callback) {
@@ -105,9 +105,9 @@ index a08f63edaa..d91a3d4e70 100644
 +      return;
 +    }
 +  }
-   auto request = std::make_unique<DnsRequest>(
-       url_request_context_->host_resolver(), enable_mdns);
-   DnsRequest* request_ptr = request.get();
+   if (dns_requests_.size() >= kMaxSimultaneousDnsRequests) {
+     LOG(WARNING) << "Too many concurrent DNS requests";
+     std::move(callback).Run(net::IPAddressList());
 --- a/services/network/p2p/socket_udp.cc
 +++ b/services/network/p2p/socket_udp.cc
 @@ -269,6 +269,10 @@

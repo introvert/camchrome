@@ -14,7 +14,7 @@ diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/ch
 index c2d31224a1..d6c459e549 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -9944,6 +9944,22 @@
+@@ -10093,6 +10093,22 @@
        return value;
      }
    }
@@ -39,7 +39,7 @@ index c2d31224a1..d6c459e549 100644
  
 --- a/content/browser/client_hints/client_hints.cc
 +++ b/content/browser/client_hints/client_hints.cc
-@@ -403,6 +403,16 @@
+@@ -402,6 +402,16 @@
                    const GURL& url) {
    CHECK(headers, base::NotFatalUntil::M160);
  
@@ -56,7 +56,7 @@ index c2d31224a1..d6c459e549 100644
    std::optional<net::EffectiveConnectionType> web_holdback_ect =
        GetWebHoldbackEffectiveConnectionType();
  
-@@ -424,6 +434,12 @@
+@@ -423,6 +433,12 @@
                         network::NetworkQualityTracker* network_quality_tracker,
                         const GURL& url) {
    CHECK(headers, base::NotFatalUntil::M160);
@@ -69,7 +69,7 @@ index c2d31224a1..d6c459e549 100644
    std::optional<net::EffectiveConnectionType> web_holdback_ect =
        GetWebHoldbackEffectiveConnectionType();
  
-@@ -451,6 +467,12 @@
+@@ -450,6 +466,12 @@
                    const GURL& url) {
    CHECK(headers, base::NotFatalUntil::M160);
  
@@ -84,7 +84,7 @@ index c2d31224a1..d6c459e549 100644
  
 --- a/third_party/blink/renderer/core/loader/frame_fetch_context.cc
 +++ b/third_party/blink/renderer/core/loader/frame_fetch_context.cc
-@@ -699,8 +699,13 @@
+@@ -695,8 +695,13 @@
        http_rtt = GetNetworkStateNotifier().HttpRtt();
      }
  
@@ -100,7 +100,7 @@ index c2d31224a1..d6c459e549 100644
      request.SetHttpHeaderField(http_names::kRtt_DEPRECATED,
                                 AtomicString(String::Number(rtt)));
    }
-@@ -714,8 +719,11 @@
+@@ -710,8 +715,11 @@
        throughput_mbps = GetNetworkStateNotifier().DownlinkThroughputMbps();
      }
  
@@ -114,7 +114,7 @@ index c2d31224a1..d6c459e549 100644
      request.SetHttpHeaderField(http_names::kDownlink_DEPRECATED,
                                 AtomicString(String::Number(mbps)));
    }
-@@ -729,10 +737,13 @@
+@@ -725,10 +733,13 @@
        holdback_ect = GetNetworkStateNotifier().EffectiveType();
      }
  

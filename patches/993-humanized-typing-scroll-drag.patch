@@ -36,7 +36,7 @@ diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
 index 8b6957bec6..8a604eb8f9 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -856,6 +856,8 @@
+@@ -862,6 +862,8 @@
      "devtools/protocol/background_service_handler.h",
      "devtools/protocol/browser_handler.cc",
      "devtools/protocol/browser_handler.h",
@@ -55,7 +55,7 @@ index 8b6957bec6..8a604eb8f9 100644
  #include <map>
  
  #include "base/no_destructor.h"
-@@ -1234,6 +1235,129 @@
+@@ -1228,6 +1229,129 @@
        10);
  }
  
@@ -1078,7 +1078,7 @@ index 8b6957bec6..8a604eb8f9 100644
                  "domain": "DOM",
 --- a/third_party/blink/public/devtools_protocol/domains/Browser.pdl
 +++ b/third_party/blink/public/devtools_protocol/domains/Browser.pdl
-@@ -402,6 +402,48 @@
+@@ -401,6 +401,48 @@
        number x
        number y
  

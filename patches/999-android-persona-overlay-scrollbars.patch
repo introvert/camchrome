@@ -14,31 +14,6 @@ scrollbars, which reported 0 px), and a macOS persona keeps the host style.
 
 Checked by fingerprint_selftest's scrollbar-width-matches-persona-os with --platform.
 
---- a/content/child/runtime_features.cc
-+++ b/content/child/runtime_features.cc
-@@ -43,6 +43,7 @@
- #include "third_party/blink/public/common/loader/referrer_utils.h"
- #include "third_party/blink/public/common/switches.h"
- #include "third_party/blink/public/platform/web_runtime_features.h"
-+#include "components/ungoogled/persona_profile.h"
- #include "components/ungoogled/ungoogled_switches.h"
- #include "ui/accessibility/accessibility_features.h"
- #include "ui/base/ui_base_features.h"
-@@ -447,6 +448,14 @@
-   WebRuntimeFeatures::EnableOverlayScrollbars(
-       ui::NativeTheme::GetInstanceForWeb()->use_overlay_scrollbar());
-   WebRuntimeFeatures::EnableFluentScrollbars(ui::IsFluentScrollbarEnabled());
-+  // camchrome (999): an Android persona has Android's overlay scrollbars, which take no layout
-+  // width. The host's classic 15 px scrollbar made innerWidth - clientWidth (and any
-+  // overflow:scroll box) report a desktop scrollbar under a phone UA.
-+  if (ungoogled::PersonaActive() &&
-+      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
-+    WebRuntimeFeatures::EnableOverlayScrollbars(true);
-+    WebRuntimeFeatures::EnableFluentScrollbars(false);
-+  }
- #if BUILDFLAG(IS_ANDROID)
-   WebRuntimeFeatures::EnableAudioOutputDevices(
-       base::FeatureList::IsEnabled(features::kAAudioPerStreamDeviceSelection) &&
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
 @@ -57,6 +57,7 @@
@@ -49,7 +24,7 @@ Checked by fingerprint_selftest's scrollbar-width-matches-persona-os with --plat
  #include "components/input/features.h"
  #include "components/input/render_widget_host_input_event_router.h"
  #include "components/input/switches.h"
-@@ -288,6 +289,25 @@
+@@ -289,6 +290,25 @@
  
  namespace {
  
@@ -75,7 +50,7 @@ Checked by fingerprint_selftest's scrollbar-width-matches-persona-os with --plat
  // These values are persisted to logs. Entries should not be renumbered and
  // numeric values should never be reused.
  //
-@@ -1464,7 +1484,7 @@
+@@ -1495,7 +1515,7 @@
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
      BUILDFLAG(IS_WIN)
    renderer_preferences_.use_overlay_scrollbar =
@@ -84,7 +59,7 @@ Checked by fingerprint_selftest's scrollbar-width-matches-persona-os with --plat
  #endif
    if (GetContentClient()
            ->browser()
-@@ -12921,7 +12941,8 @@
+@@ -13090,7 +13110,8 @@
    const auto caret_blink_interval = observed_theme->caret_blink_interval();
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
      BUILDFLAG(IS_WIN)
@@ -94,3 +69,28 @@ Checked by fingerprint_selftest's scrollbar-width-matches-persona-os with --plat
  #endif
    bool renderer_preference_changed = false;
    if (renderer_preferences_.caret_blink_interval != caret_blink_interval) {
+--- a/content/child/runtime_features.cc
++++ b/content/child/runtime_features.cc
+@@ -43,6 +43,7 @@
+ #include "third_party/blink/public/common/loader/referrer_utils.h"
+ #include "third_party/blink/public/common/switches.h"
+ #include "third_party/blink/public/platform/web_runtime_features.h"
++#include "components/ungoogled/persona_profile.h"
+ #include "components/ungoogled/ungoogled_switches.h"
+ #include "ui/accessibility/accessibility_features.h"
+ #include "ui/base/ui_base_features.h"
+@@ -458,6 +459,14 @@
+   WebRuntimeFeatures::EnableOverlayScrollbars(
+       ui::NativeTheme::GetInstanceForWeb()->use_overlay_scrollbar());
+   WebRuntimeFeatures::EnableFluentScrollbars(ui::IsFluentScrollbarEnabled());
++  // camchrome (999): an Android persona has Android's overlay scrollbars, which take no layout
++  // width. The host's classic 15 px scrollbar made innerWidth - clientWidth (and any
++  // overflow:scroll box) report a desktop scrollbar under a phone UA.
++  if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    WebRuntimeFeatures::EnableOverlayScrollbars(true);
++    WebRuntimeFeatures::EnableFluentScrollbars(false);
++  }
+ #if BUILDFLAG(IS_ANDROID)
+   WebRuntimeFeatures::EnableAudioOutputDevices(
+       base::FeatureList::IsEnabled(features::kAAudioPerStreamDeviceSelection) &&

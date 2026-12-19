@@ -9,7 +9,7 @@ frame), capped at the persona screen height like 992's outerWidth.
 
 --- a/third_party/blink/renderer/core/frame/local_dom_window.cc
 +++ b/third_party/blink/renderer/core/frame/local_dom_window.cc
-@@ -1772,8 +1772,17 @@
+@@ -1761,8 +1761,17 @@
    if (PersonaWindowActive()) {
      // clearcote: a phone browser has no desktop window chrome, so outerHeight
      // equals innerHeight (no tab/url delta).
