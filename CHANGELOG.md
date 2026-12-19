@@ -4,9 +4,9 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
-## 159.0.8154.112-camchrome.1 (unreleased)
+## 159.0.8154.112-camchrome.1 (2026-12-19)
 
-ungoogled-chromium 159.0.8154.112-1, Windows overlay 159.0.8154.112-1.1. Linux x64.
+ungoogled-chromium 159.0.8154.112-1, Windows overlay 159.0.8154.112-1.1. Linux x64 and arm64 (arm64 is cross-compiled and not run here).
 
 ### Fixed
 - **Base moved to Chromium 159** (from 158.0.8127.107). Personas now claim 159, one major behind
