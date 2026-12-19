@@ -14,6 +14,7 @@ Writes, per persona (windows linux android macos):
 and once:
     ua.json, net.json           tools/ua_selftest.py, tools/network_selftest.py
     validator-<persona>.txt     persona_validator_cli, when --validator is given
+    library-selftest.log        tools/fingerprint_library.py selftest, when --validator is given
 Each tool's console output is kept beside its result as <name>.log.
 """
 from __future__ import annotations
@@ -93,6 +94,12 @@ def main() -> int:
     if "net" not in skip:
         failures += run(["xvfb-run", "-a", py, "tools/network_selftest.py", "--binary", binary,
                          "--json", str(out / "net.json")], out / "net.log", env, 900) != 0
+
+    # The persona library's own self-test (CI runs it too): its fixtures must still import
+    # through this build's validator. It has no previous-release baseline; any failure blocks.
+    if args.validator and "validator" not in skip:
+        failures += run([py, "tools/fingerprint_library.py", "selftest", "--validator",
+                         args.validator], out / "library-selftest.log", env, 900) != 0
 
     (out / "binary.txt").write_text(binary + "\n")
     print(f"\n{failures} check run(s) reported failures; compare with tools/compare_releases.py")

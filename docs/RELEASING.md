@@ -42,7 +42,9 @@ python3 tools/compare_releases.py build/rc/prev build/rc/new --markdown
 - `fingerprint_selftest.py`
 - the persona validator
 
-It also runs `ua_selftest.py` and `network_selftest.py` once.
+It also runs `ua_selftest.py` and `network_selftest.py` once, and with `--validator` the
+persona library's self-test (`fingerprint_library.py selftest`, which CI also runs). That one
+has no baseline: any failure in `library-selftest.log` blocks the release.
 
 - **Regressed** blocks the release: a check that passed (or an audit check that agreed)
   on the previous release and fails on the candidate, or a validator error count that

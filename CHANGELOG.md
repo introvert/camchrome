@@ -158,6 +158,10 @@ canvas and WebGL pixels belong to. Stock gets class 0; .2 got 12 (Windows, Linux
   persona creepjs reads 31% "like headless" (stock phone emulation 50%, .2 56%) and pixelscan
   "No masking detected".
 - Only Linux x64 was tested here; arm64 is cross-compiled from the same tree.
+- After release, CI's persona library self-test (`fingerprint_library.py selftest`) failed one
+  check: its synthetic Android capture fixture still had `availHeight == height`, which 1043's
+  validator rule correctly refuses. Only the test fixture changed (no binary change);
+  `release_check.py` now runs that self-test too, so the release gate covers it.
 
 ## 159.0.8154.112-camchrome.2 (2026-12-19)
 
