@@ -19,7 +19,10 @@ Checks (each names the patch it covers):
   webrtc-stun-name-via-proxy  991       a STUN server NAME is sent to the proxy, never resolved locally
   webrtc-private-destination-dropped 973  the relay never delivers to 127.0.0.1 without the test switch
   webrtc-relay-exit-ip        973, 991  STUN through the relay; srflx present, no host address (mDNS only)
-  webrtc-no-relay-mdns-only   1030      persona, no relay, no --webrtc-ip: mDNS host only, no STUN packet
+  webrtc-no-relay-mdns-only   1030, 1034 persona, no relay, no --webrtc-ip: mDNS host only, no STUN packet
+  webrtc-persona-direct-srflx 1034      persona, no proxy: mDNS host plus an srflx candidate, as stock
+  webrtc-context-proxy-no-udp 1034      proxy set per browser context over CDP: no UDP leaves, mDNS only
+  webrtc-ip-mock-behind-proxy 100, 1034 --webrtc-ip behind a proxy without the relay: srflx = given IP
   humanized-click             130       Browser.humanizedClickSelector: trusted click after a path
   humanized-type              993       Browser.humanizedType: trusted keys, Shift for capitals,
                                         uneven human gaps
@@ -54,6 +57,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -388,10 +392,33 @@ def check_quic(args, rep, loop, tmp):
         h3.close()
 
 
-def gather_candidates(args, http, pport, ice_url, extra_flags=(), relay=True):
-    b = launch(args, proxy_flags(f"socks5://127.0.0.1:{pport}") + (["--socks5-udp"] if relay else []) + [*extra_flags])
+def gather_candidates(args, http, pport, ice_url, extra_flags=(), relay=True, proxy=True,
+                      context_proxy=None):
+    """ICE candidates one page gathers. proxy=False launches with no proxy at all;
+    context_proxy opens the page in a browser context created over CDP with that proxyServer
+    (as Playwright's per-context proxy does), with nothing on the command line."""
+    flags = (proxy_flags(f"socks5://127.0.0.1:{pport}") if proxy else []) + \
+        (["--socks5-udp"] if relay and proxy else []) + [*extra_flags]
+    b = launch(args, flags)
     try:
-        cdp = b.open_page()
+        if context_proxy:
+            root = CDP(b.version["webSocketDebuggerUrl"])
+            ctx = root.call("Target.createBrowserContext",
+                            {"proxyServer": context_proxy,
+                             "proxyBypassList": "<-loopback>"})["browserContextId"]
+            tid = root.call("Target.createTarget", {"url": "about:blank",
+                                                    "browserContextId": ctx})["targetId"]
+            cdp = None
+            for _ in range(50):
+                with urllib.request.urlopen(f"http://127.0.0.1:{b.port}/json/list", timeout=2) as r:
+                    t = [x for x in json.load(r) if x.get("id") == tid]
+                if t and t[0].get("webSocketDebuggerUrl"):
+                    cdp = CDP(t[0]["webSocketDebuggerUrl"])
+                    break
+                time.sleep(0.2)
+            root.close()
+        else:
+            cdp = b.open_page()
         cdp.call("Page.enable")
         page_loads(cdp, f"http://localhost:{http.port}/", timeout=10)
         cands = cdp.evaluate("""new Promise(resolve => {
@@ -466,9 +493,44 @@ def check_webrtc(args, rep, loop, http):
                                                    [f"--fingerprint={args.seed}" if getattr(args, "seed", None) else "--fingerprint=netself"],
                                                    relay=False)
             mdns = [c for c in cands if " typ host" in c and ".local " in c]
-            rep.add("webrtc-no-relay-mdns-only", "1030",
+            rep.add("webrtc-no-relay-mdns-only", "1030, 1034",
                     bool(mdns) and not host and not srflx and len(stun.seen) == before,
                     f"mdns={len(mdns)} host={host} srflx={srflx} stun requests={len(stun.seen) - before}")
+
+            # 5. A persona on a direct connection (no proxy anywhere): STUN reports the IP the
+            #    page already sees, so it is gathered as stock gathers it. Hiding it read as
+            #    "WebRTC disabled" on browserscan and creepjs.
+            before = len(stun.seen)
+            host, srflx, cands = gather_candidates(
+                args, http, pport, f"stun:127.0.0.1:{stun_port}",
+                [f"--fingerprint={args.seed}"], relay=False, proxy=False)
+            mdns = [c for c in cands if " typ host" in c and ".local " in c]
+            rep.add("webrtc-persona-direct-srflx", "1034",
+                    bool(mdns) and bool(srflx) and not host and len(stun.seen) > before,
+                    f"mdns={len(mdns)} host={host} srflx={srflx} stun requests={len(stun.seen) - before}")
+
+            # 6. A proxy set per browser context over CDP, nothing on the command line and no
+            #    persona: the network service reads that context's proxy and sends no UDP from
+            #    this machine.
+            before = len(stun.seen)
+            host, srflx, cands = gather_candidates(
+                args, http, pport, f"stun:127.0.0.1:{stun_port}",
+                [], relay=False, proxy=False,
+                context_proxy=f"socks5://127.0.0.1:{pport}")
+            mdns = [c for c in cands if " typ host" in c and ".local " in c]
+            rep.add("webrtc-context-proxy-no-udp", "1034",
+                    bool(mdns) and not host and not srflx and len(stun.seen) == before,
+                    f"mdns={len(mdns)} host={host} srflx={srflx} stun requests={len(stun.seen) - before}")
+
+            # 7. --webrtc-ip behind a proxy without the relay: the user's explicit mock still works
+            #    (the network service lets its STUN through; the srflx shows the given exit IP).
+            exit_ip = "203.0.113.7"
+            host, srflx, cands = gather_candidates(
+                args, http, pport, f"stun:127.0.0.1:{stun_port}",
+                [f"--fingerprint={args.seed}", f"--webrtc-ip={exit_ip}"], relay=False)
+            rep.add("webrtc-ip-mock-behind-proxy", "100, 1034",
+                    any(f" {exit_ip} " in c for c in srflx) and not host,
+                    f"srflx={srflx} host={host}")
     finally:
         srv.close()
         t.close()

@@ -1,0 +1,40 @@
+camchrome: readback noise keeps the channel relations every GPU keeps.
+
+browserscan draws a red triangle into a 41x41 WebGL canvas, reads it back with readPixels and
+lists every pixel whose red channel differs from alpha. With premultiplied output every GPU
+returns R == A on that drawing, anti-aliased edges included. camchrome's noise set the low bit
+of R, G and B together (986's grey rule) and never alpha, so the edge pixel (64,0,0,64) read
+back as (65,1,1,64): red no longer equal to alpha, and green and blue raised from 0 although
+nothing green or blue was drawn. browserscan's server classifies that as anti-detect WebGL
+("webglCompetitor" 1; stock 0).
+
+The low bit is now set only on a colour channel that is neither 0 nor equal to alpha (both
+compared without the low bit, so a second pass decides the same way, as 1013 requires). Equal
+channels meet the same condition, so grey stays grey (986). A premultiplied edge keeps R == A,
+a channel nothing was drawn in stays 0, and 255 under an opaque alpha stays 255.
+
+--- a/third_party/blink/renderer/platform/graphics/static_bitmap_image.cc
++++ b/third_party/blink/renderer/platform/graphics/static_bitmap_image.cc
+@@ -319,9 +319,19 @@
+       // gets the same per-site, per-pixel mask.
+       const uint8_t bit = static_cast<uint8_t>((k >> 40) & 1u);
+       if (bpp >= 3) {
+-        p[0] = static_cast<uint8_t>((p[0] & 0xFE) | bit);
+-        p[1] = static_cast<uint8_t>((p[1] & 0xFE) | bit);
+-        p[2] = static_cast<uint8_t>((p[2] & 0xFE) | bit);
++        // camchrome (1038): leave a channel that is 0 or equal to alpha. Every GPU returns
++        // R == A for a premultiplied red edge and 0 in a channel nothing was drawn in; a page
++        // that draws one colour and compares channels can prove noise there. Compared
++        // without the low bit (idempotent, 1013); equal channels decide alike, so grey
++        // stays grey (986).
++        const int cc_alpha_hi = bpp == 4 ? (p[3] >> 1) : -1;
++        for (size_t c = 0; c < 3; ++c) {
++          const int hi = p[c] >> 1;
++          if (hi == 0 || hi == cc_alpha_hi) {
++            continue;
++          }
++          p[c] = static_cast<uint8_t>((p[c] & 0xFE) | bit);
++        }
+       } else {
+         p[0] = static_cast<uint8_t>((p[0] & 0xFE) | bit);
+       }

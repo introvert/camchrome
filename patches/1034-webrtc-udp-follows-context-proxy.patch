@@ -1,0 +1,181 @@
+camchrome: WebRTC's UDP follows the network context's proxy, not the persona switch.
+
+1030 turned STUN gathering off in the renderer whenever --fingerprint or --proxy-server was set.
+With a persona on a direct connection that hid an srflx candidate carrying only the IP the site
+already sees: browserscan showed WebRTC as "disabled" and creepjs as "blocked", where stock shows
+the IP. It also missed proxies the command line does not show (PAC, the system proxy, a proxy set
+per browser context over CDP), and connectivity checks to a remote peer's candidates still left
+from this machine's interface, so a page running its own ICE peer could read the host IP.
+
+  * The renderer no longer decides; 1030's command-line rule is removed.
+  * The network service decides per P2P socket manager (one per NetworkContext): when that
+    context's proxy configuration is not direct, and neither the SOCKS5 UDP relay (991) nor
+    --webrtc-ip is in use, no P2P UDP datagram leaves, as on a network that blocks UDP. The
+    renderer still gets its send completion. The mDNS host candidate is still offered (gathering
+    it sends nothing); STUN times out as it would on such a network.
+  * A direct context is left alone and gathers an srflx candidate like stock Chrome.
+  * --webrtc-ip is forwarded to the network service so it can tell.
+
+--- a/content/browser/service_host/utility_process_host.cc
++++ b/content/browser/service_host/utility_process_host.cc
+@@ -427,6 +427,9 @@
+       "socks5-udp",
+       // camchrome: test-only, lets the relay reach the local self-test peers on 127.0.0.1.
+       "socks5-udp-allow-private",
++      // camchrome (1034): P2PSocketManager::ShouldDropP2PUdp leaves UDP alone when the
++      // user mocks the exit IP.
++      "webrtc-ip",
+       "proxy-server",
+       network::switches::kAdditionalTrustTokenKeyCommitments,
+       network::switches::kForceEffectiveConnectionType,
+--- a/services/network/p2p/socket.h
++++ b/services/network/p2p/socket.h
+@@ -53,6 +53,10 @@
+     // Called for each incoming/outgoing packet.
+     virtual void DumpPacket(base::span<const uint8_t> data, bool incoming) = 0;
+ 
++    // camchrome (1034): true when no P2P UDP datagram may leave this machine's
++    // interface (the context is proxied and UDP is not relayed).
++    virtual bool ShouldDropP2PUdp() { return false; }
++
+    protected:
+     virtual ~Delegate() = default;
+   };
+--- a/services/network/p2p/socket_manager.cc
++++ b/services/network/p2p/socket_manager.cc
+@@ -26,7 +26,12 @@
+ #include "net/base/sys_addrinfo.h"
+ #include "net/dns/dns_util.h"
+ #include "net/dns/host_resolver.h"
++#include "base/command_line.h"
+ #include "net/http/http_network_session.h"
++#include "net/proxy_resolution/configured_proxy_resolution_service.h"
++#include "net/proxy_resolution/proxy_config.h"
++#include "net/proxy_resolution/proxy_list.h"
++#include "net/proxy_resolution/proxy_resolution_service.h"
+ #include "net/log/net_log_source.h"
+ #include "net/log/net_log_with_source.h"
+ #include "net/socket/client_socket_factory.h"
+@@ -255,6 +260,67 @@
+   // `sockets_` should be in consistenct state if that happens.
+ }
+ 
++// camchrome (1034): a WebRTC packet to the internet from this machine's own interface shows
++// its IP to whoever receives it (a page's STUN server, or a peer it controls), next to a page
++// that was loaded through a proxy. Read this context's proxy configuration: when it sends
++// traffic through a proxy and UDP is neither relayed through the SOCKS5 proxy (991) nor
++// mocked to the exit IP (--webrtc-ip, the user's explicit choice), no P2P UDP leaves, as on a
++// network that blocks UDP. A direct context is left alone: STUN there reports the same IP
++// the page already sees, and hiding it reads as "WebRTC disabled".
++bool P2PSocketManager::ShouldDropP2PUdp() {
++  if (P2PUdpRelayedThroughSocks5()) {
++    return false;
++  }
++  // Runs for every outgoing datagram; read the switches once.
++  static const bool webrtc_ip =
++      base::CommandLine::ForCurrentProcess()->HasSwitch("webrtc-ip");
++  static const bool proxy_switch =
++      base::CommandLine::ForCurrentProcess()->HasSwitch("proxy-server");
++  if (webrtc_ip) {
++    return false;
++  }
++  if (proxy_switch) {
++    return true;
++  }
++  net::ConfiguredProxyResolutionService* configured = nullptr;
++  if (!url_request_context_ || !url_request_context_->proxy_resolution_service() ||
++      !url_request_context_->proxy_resolution_service()
++           ->CastToConfiguredProxyResolutionService(&configured)) {
++    return false;
++  }
++  const std::optional<net::ProxyConfigWithAnnotation>& config =
++      configured->config().has_value() ? configured->config()
++                                       : configured->fetched_config();
++  if (!config.has_value()) {
++    // Not fetched yet: no request of this context has gone out, so nothing to be consistent
++    // with. Keep it private.
++    return true;
++  }
++  const net::ProxyConfig& value = config->value();
++  if (value.HasAutomaticSettings()) {
++    return true;
++  }
++  const net::ProxyConfig::ProxyRules& rules = value.proxy_rules();
++  auto proxied = [](const net::ProxyList& list) {
++    for (const net::ProxyChain& chain : list.AllChains()) {
++      if (!chain.is_direct()) {
++        return true;
++      }
++    }
++    return false;
++  };
++  switch (rules.type) {
++    case net::ProxyConfig::ProxyRules::Type::EMPTY:
++      return false;
++    case net::ProxyConfig::ProxyRules::Type::PROXY_LIST:
++      return proxied(rules.single_proxies);
++    case net::ProxyConfig::ProxyRules::Type::PROXY_LIST_PER_SCHEME:
++      return proxied(rules.proxies_for_http) || proxied(rules.proxies_for_https) ||
++             proxied(rules.proxies_for_ftp) || proxied(rules.fallback_proxies);
++  }
++  return true;
++}
++
+ void P2PSocketManager::DumpPacket(base::span<const uint8_t> packet,
+                                   bool incoming) {
+   if ((incoming && !dump_incoming_rtp_packet_) ||
+--- a/services/network/p2p/socket_manager.h
++++ b/services/network/p2p/socket_manager.h
+@@ -121,6 +121,7 @@
+   // P2PSocket::Delegate.
+   void DestroySocket(P2PSocket* socket) override;
+   void DumpPacket(base::span<const uint8_t> data, bool incoming) override;
++  bool ShouldDropP2PUdp() override;
+ 
+   // mojom::P2PSocketManager overrides:
+   void StartNetworkNotifications(
+--- a/services/network/p2p/socket_udp.cc
++++ b/services/network/p2p/socket_udp.cc
+@@ -536,6 +536,16 @@
+     return false;
+   }
+ 
++  // camchrome (1034): a proxied context without a UDP relay behaves as a network that blocks
++  // UDP. LAN destinations too: a page could name a STUN server at a guessed LAN address and
++  // read this machine's LAN IP back. Drop the datagram without destroying the socket; the
++  // renderer expects a send completion for every packet, in order.
++  if (delegate_ && delegate_->ShouldDropP2PUdp()) {
++    send_completions_.emplace_back(packet.id, packet.packet_options.packet_id,
++                                   send_time_ms);
++    return true;
++  }
++
+   // The peer is considered not connected until the first incoming STUN
+   // request/response. In that state the renderer is allowed to send only STUN
+   // messages to that peer and they are throttled using the |throttler_|. This
+--- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
++++ b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
+@@ -1167,20 +1167,9 @@
+   auto port_allocator = std::make_unique<P2PPortAllocator>(
+       std::move(network_manager), socket_factory_.get(), port_config,
+       std::make_unique<LocalNetworkAccessPermissionFactory>(this));
+-  // camchrome (1030): a persona or a proxy without --webrtc-ip and without the SOCKS5 relay
+-  // has no way to show the exit IP, and a STUN or TURN packet from this machine would show
+-  // its own. Gather the (mDNS) host candidate only, as a network that cannot reach STUN.
+-  {
+-    const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess();
+-    const bool exit_ip_known =
+-        webrtc::HasForcedWebRtcSrflxIP() || webrtc::IsWebRtcProxyRelayMode();
+-    if (!exit_ip_known && (cmd->HasSwitch("fingerprint") ||
+-                           cmd->HasSwitch("proxy-server"))) {
+-      port_allocator->set_flags(port_allocator->flags() |
+-                                webrtc::PORTALLOCATOR_DISABLE_STUN |
+-                                webrtc::PORTALLOCATOR_DISABLE_RELAY);
+-    }
+-  }
++  // camchrome (1034): whether STUN can reach the internet is decided in the network service
++  // from the NetworkContext's proxy configuration (P2PSocketManager::
++  // ShouldDropP2PUdp), so a direct connection gathers an srflx candidate as stock does.
+   if (IsValidPortRange(min_port, max_port))
+     port_allocator->SetPortRange(min_port, max_port);
+ 
