@@ -1,0 +1,23 @@
+camchrome: third-party cookies as in Chrome (blocked in incognito only).
+
+ungoogled-chromium blocks third-party cookies in every profile. Google sees it on every
+cross-site request: Sec-Fetch-Storage-Access: none (stock Chrome: active) and no cookie on
+fonts.gstatic.com and www.gstatic.com requests. The default is Chrome's again; a user or policy
+can still block them.
+
+--- a/components/content_settings/core/browser/cookie_settings.cc
++++ b/components/content_settings/core/browser/cookie_settings.cc
+@@ -76,9 +76,12 @@
+ 
+ void CookieSettings::RegisterProfilePrefs(
+     user_prefs::PrefRegistrySyncable* registry) {
++  // camchrome (1033): Chrome's own default, third-party cookies blocked in incognito only.
++  // ungoogled-chromium blocks them everywhere, which Google sees on every cross-site request
++  // as Sec-Fetch-Storage-Access: none where stock Chrome sends active.
+   registry->RegisterIntegerPref(
+       prefs::kCookieControlsMode,
+-      static_cast<int>(CookieControlsMode::kBlockThirdParty),
++      static_cast<int>(CookieControlsMode::kIncognitoOnly),
+       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
+ }
+ 

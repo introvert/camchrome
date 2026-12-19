@@ -18,7 +18,8 @@ Checks (each names the patch it covers):
   quic-socks5-no-relay        990       control: without --socks5-udp no QUIC packet leaves at all
   webrtc-stun-name-via-proxy  991       a STUN server NAME is sent to the proxy, never resolved locally
   webrtc-private-destination-dropped 973  the relay never delivers to 127.0.0.1 without the test switch
-  webrtc-relay-exit-ip        973, 991  STUN through the relay; srflx present, no host candidate
+  webrtc-relay-exit-ip        973, 991  STUN through the relay; srflx present, no host address (mDNS only)
+  webrtc-no-relay-mdns-only   1030      persona, no relay, no --webrtc-ip: mDNS host only, no STUN packet
   humanized-click             130       Browser.humanizedClickSelector: trusted click after a path
   humanized-type              993       Browser.humanizedType: trusted keys, Shift for capitals,
                                         uneven human gaps
@@ -387,8 +388,8 @@ def check_quic(args, rep, loop, tmp):
         h3.close()
 
 
-def gather_candidates(args, http, pport, ice_url, extra_flags=()):
-    b = launch(args, proxy_flags(f"socks5://127.0.0.1:{pport}") + ["--socks5-udp", *extra_flags])
+def gather_candidates(args, http, pport, ice_url, extra_flags=(), relay=True):
+    b = launch(args, proxy_flags(f"socks5://127.0.0.1:{pport}") + (["--socks5-udp"] if relay else []) + [*extra_flags])
     try:
         cdp = b.open_page()
         cdp.call("Page.enable")
@@ -407,8 +408,10 @@ def gather_candidates(args, http, pport, ice_url, extra_flags=()):
         b.stop()
     time.sleep(0.3)
     cands = cands or []
-    return ([c for c in cands if " typ host" in c], [c for c in cands if " typ srflx" in c],
-            cands)
+    # 1030: an mDNS host candidate (<uuid>.local) names no address, and stock Chrome always
+    # offers one; only a host candidate carrying an IP address is a leak.
+    return ([c for c in cands if " typ host" in c and ".local " not in c],
+            [c for c in cands if " typ srflx" in c], cands)
 
 
 def check_webrtc(args, rep, loop, http):
@@ -453,6 +456,19 @@ def check_webrtc(args, rep, loop, http):
         rep.add("webrtc-private-destination-dropped", "973",
                 len(stun.seen) == before and not srflx and not host,
                 f"stun requests={len(stun.seen) - before} srflx={srflx} host={host}")
+
+        # 4. A persona behind a proxy without the UDP relay and without --webrtc-ip: like stock
+        #    Chrome there is an mDNS host candidate, but no STUN packet leaves this machine (it
+        #    would show this machine's IP) and so no srflx candidate.
+        if not args.stock:
+            before = len(stun.seen)
+            host, srflx, cands = gather_candidates(args, http, pport, f"stun:127.0.0.1:{stun_port}",
+                                                   [f"--fingerprint={args.seed}" if getattr(args, "seed", None) else "--fingerprint=netself"],
+                                                   relay=False)
+            mdns = [c for c in cands if " typ host" in c and ".local " in c]
+            rep.add("webrtc-no-relay-mdns-only", "1030",
+                    bool(mdns) and not host and not srflx and len(stun.seen) == before,
+                    f"mdns={len(mdns)} host={host} srflx={srflx} stun requests={len(stun.seen) - before}")
     finally:
         srv.close()
         t.close()

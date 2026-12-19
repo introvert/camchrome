@@ -1,0 +1,69 @@
+camchrome: WebRTC gathers like stock Chrome without showing this machine's IP.
+
+ungoogled-chromium defaults the WebRTC IP handling policy to disable_non_proxied_udp. Behind a
+proxy with no UDP path (any HTTP proxy, or SOCKS5 without --socks5-udp) Chrome then gathers no
+candidate at all; stock Chrome always offers an mDNS host candidate ("<uuid>.local", which names
+no address) and, given a STUN server, a server-reflexive one. Zero candidates is a tell no Chrome
+shows. Switching the policy back to default would fix that but let STUN leave from this
+machine's own interface, so the srflx candidate would carry the host's IP next to the proxy's.
+
+  * The policy default is Chrome's (default).
+  * With --webrtc-ip=<ip> (100) or the SOCKS5 relay (991) the host candidate is kept when it is
+    mDNS-obfuscated; a raw host address is still never emitted.
+  * With a persona or --proxy-server and neither of those, the port allocator gathers no STUN and
+    no TURN candidate: the page sees the mDNS host candidate only, as on a network where STUN is
+    unreachable. No packet leaves this machine's interface towards a STUN or TURN server.
+
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -158,7 +158,11 @@
+                                 false);
+ #endif
+   registry->RegisterStringPref(prefs::kWebRTCIPHandlingPolicy,
+-                               blink::kWebRTCIPHandlingDisableNonProxiedUdp);
++                               // camchrome (1030): Chrome's own default. ungoogled-chromium's
++                               // disable_non_proxied_udp gathers no candidate at all behind a
++                               // proxy without UDP, which no Chrome does; the host IP is kept
++                               // private by mDNS and by 1030's no-STUN rule instead.
++                               blink::kWebRTCIPHandlingDefault);
+   registry->RegisterListPref(prefs::kWebRTCIPHandlingUrl, base::ListValue());
+   registry->RegisterBooleanPref(prefs::kWebRTCPostQuantumKeyAgreement, false);
+   registry->RegisterStringPref(prefs::kWebRTCUDPPortRange, std::string());
+--- a/third_party/webrtc/p2p/base/port.cc
++++ b/third_party/webrtc/p2p/base/port.cc
+@@ -284,8 +284,11 @@
+   // clearcoat: when mocking the WebRTC IP to the proxy egress, never expose a
+   // real local host candidate (it would leak the LAN/real IP). Only the srflx
+   // candidate (rewritten in stun_port.cc) is emitted.
++  // camchrome (1030): an mDNS-obfuscated host candidate names a random .local host, not an
++  // address, and stock Chrome always offers one; keep it. A raw host address still never goes.
+   if (type == IceCandidateType::kHost &&
+-      (HasForcedWebRtcSrflxIP() || IsWebRtcProxyRelayMode())) {
++      (HasForcedWebRtcSrflxIP() || IsWebRtcProxyRelayMode()) &&
++      network_->GetMdnsResponder() == nullptr) {
+     return;
+   }
+ 
+--- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
++++ b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
+@@ -1167,6 +1167,20 @@
+   auto port_allocator = std::make_unique<P2PPortAllocator>(
+       std::move(network_manager), socket_factory_.get(), port_config,
+       std::make_unique<LocalNetworkAccessPermissionFactory>(this));
++  // camchrome (1030): a persona or a proxy without --webrtc-ip and without the SOCKS5 relay
++  // has no way to show the exit IP, and a STUN or TURN packet from this machine would show
++  // its own. Gather the (mDNS) host candidate only, as a network that cannot reach STUN.
++  {
++    const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess();
++    const bool exit_ip_known =
++        webrtc::HasForcedWebRtcSrflxIP() || webrtc::IsWebRtcProxyRelayMode();
++    if (!exit_ip_known && (cmd->HasSwitch("fingerprint") ||
++                           cmd->HasSwitch("proxy-server"))) {
++      port_allocator->set_flags(port_allocator->flags() |
++                                webrtc::PORTALLOCATOR_DISABLE_STUN |
++                                webrtc::PORTALLOCATOR_DISABLE_RELAY);
++    }
++  }
+   if (IsValidPortRange(min_port, max_port))
+     port_allocator->SetPortRange(min_port, max_port);
+ 

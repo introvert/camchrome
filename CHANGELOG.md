@@ -4,6 +4,63 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## 159.0.8154.112-camchrome.2 (unreleased)
+
+ungoogled-chromium 159.0.8154.112-1, Windows overlay 159.0.8154.112-1.1. Linux x64 and arm64 (arm64 is
+cross-compiled and not run here). Found by comparing camchrome with stock Chrome 159 on the same
+host: every JS surface and prototype, and every request a Google search sends, against Chrome for
+Testing with its field-trial test config off (live stable variations seed checked for each
+difference).
+
+### Fixed
+- **1030 (new):** WebRTC offered no ICE candidate at all behind a proxy without UDP (an HTTP proxy,
+  or SOCKS5 without `--socks5-udp`), with or without a persona. ungoogled-chromium defaults the IP
+  handling policy to `disable_non_proxied_udp`; stock Chrome 159 offers an mDNS host candidate
+  (`<uuid>.local`) and, with a STUN server, a server-reflexive one. The default is Chrome's again,
+  and the host stays private: the host candidate is the mDNS name only, and with a persona or
+  `--proxy-server` but neither `--webrtc-ip` nor the SOCKS5 relay, no STUN or TURN packet is sent
+  (it would carry this machine's IP), as on a network where STUN is unreachable. With
+  `--webrtc-ip=<exit>` the page sees the mDNS host plus a srflx at the exit IP, like stock behind
+  that IP. Verified: `network_selftest` `webrtc-no-relay-mdns-only` (new; fails on .1), and the
+  relay tests (`webrtc-relay-exit-ip`, `-stun-name-via-proxy`, `-private-destination-dropped`) now
+  allow the mDNS host candidate and still forbid a host address.
+- **1031 (new):** on a host with no GPU (SwiftShader), a Windows persona claiming
+  `Intel(R) UHD Graphics 770 ... Direct3D11` reported MAX_TEXTURE_SIZE and MAX_RENDERBUFFER_SIZE 8192
+  next to MAX_CUBE_MAP_TEXTURE_SIZE 16384, and texture units 32/32 (combined 64), SwiftShader's.
+  ANGLE/D3D11 reports 16384 and 16/16/32. The size limits now report the persona's value, the
+  per-stage units min(persona, driver): 16384 and 16/16/32 for Windows, macOS and Android personas,
+  32/32/64 for Linux (Mesa).
+- **1032 (new):** `for (k in navigator)` listed `windowControlsOverlay`, `keyboard` and `managed`
+  out of stock order (10 -> 34, 39 -> 51, 40 -> 52) in every mode, because 1008 gated them with a
+  runtime flag. They are unconditional again; an Android persona deletes them from
+  `Navigator.prototype`. Verified: Navigator.prototype's own-property order matches stock 159 for a
+  Windows persona (plus the APIs Windows Chrome has) and an Android persona (minus the ones Android
+  Chrome lacks).
+- **1033 (new):** third-party cookies follow Chrome's default (blocked in incognito only).
+  ungoogled-chromium blocks them everywhere, which Google saw on every cross-site request as
+  `Sec-Fetch-Storage-Access: none` (stock: `active`) and as no cookie on gstatic requests. Verified
+  in the net log of a Google search: `active` on every request, as stock.
+
+### Checked, not changed
+- `Chrome-Search-Capabilities-Version`, Fenced Frames (`window.fence`, `HTMLFencedFrameElement`) and
+  `navigator.globalPrivacyControl` differ between camchrome and Chrome for Testing only because of
+  CfT's field-trial test config. In the live stable seed (Windows and Linux, 159) `ContextualTasks`
+  is not enabled, `FencedFramesDeprecation` disables Fenced Frames for 100% and
+  `UniversalOptOutSettings` enables Global Privacy Control for 100%: camchrome matches stable.
+- No other 100% stable launch in the seed changes a web-visible feature.
+- `navigator.connection` rtt 50 / downlink 10 / 4g is Chrome's bucketed value for a fast link, the
+  most common desktop reading.
+
+### Still open
+- Real Chrome stable calls `accounts.google.com/ListAccounts` and Chrome's network-time service
+  while on Google; ungoogled-chromium removed both. In lab runs from this host, stock Chrome loaded
+  Google's BotGuard script (`/js/bg`) on every search, camchrome on about half. The cause is not
+  known yet.
+- macOS: needs a Mac (see .1).
+
+### Checked against .1
+To be filled in.
+
 ## 159.0.8154.112-camchrome.1 (2026-12-19)
 
 ungoogled-chromium 159.0.8154.112-1, Windows overlay 159.0.8154.112-1.1. Linux x64 and arm64 (arm64 is cross-compiled and not run here).
