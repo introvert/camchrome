@@ -147,5 +147,5 @@ apart. Raw results: `build/serp/proxy/s*/{emu,cam}/results.json`.
 Three of each browser's blocks are one session (a Brazilian exit) where Google blocked both
 browsers on every query: the IP, not the browser. camchrome's fourth was the last query of a
 session whose exit rotated from Brazil to Colombia during the run, so which IP it hit is not
-known. BotGuard (`/js/bg/`) loaded on 11 of the emulator's searches and 11 of camchrome's. On
+known. BotGuard (`/js/bg/`) loaded on 7 of the emulator's 30 searches and 7 of camchrome's. On
 this sample Google treats the persona as it treats Chromium for Android.
