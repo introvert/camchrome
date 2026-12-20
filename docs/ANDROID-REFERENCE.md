@@ -128,3 +128,24 @@ Open from this run:
   seeds and device models) and for the Windows persona (`anti_detect_browser: true`), false for
   the Linux persona. Its WebGL parameter and extension hashes are the same for a Mali-G710 and an
   Adreno 740 persona, which no pair of real phones shares; that is the first suspect.
+
+## Google Search through the same proxy (2026-12-20, 1046 build)
+
+`tools/google_serp_check.py` opens google.com, clicks the search box, types the query with
+trusted key events, presses Enter and classifies the page: *blocked* (`/sorry/`, "unusual
+traffic"), *degraded* (the enable-JavaScript retry page, the basic HTML version, or fewer than 3
+result links) or *real*. Mobile result links go through `/goto?url=`, which it counts. 10 fresh
+sessions of the TCP-only residential proxy, emulator Chromium and the camchrome Android persona
+at the same time on the same session (fresh profiles, zone of the exit), 3 queries each, ~20 s
+apart. Raw results: `build/serp/proxy/s*/{emu,cam}/results.json`.
+
+| | Real | Degraded | Blocked (`/sorry/`) |
+|---|---|---|---|
+| Emulator Chromium (stock) | 26/30 | 1/30 (the page was still empty when read: the emulator's slowness, not Google) | 3/30 |
+| camchrome Android persona | 26/30 | 0/30 | 4/30 |
+
+Three of each browser's blocks are one session (a Brazilian exit) where Google blocked both
+browsers on every query: the IP, not the browser. camchrome's fourth was the last query of a
+session whose exit rotated from Brazil to Colombia during the run, so which IP it hit is not
+known. BotGuard (`/js/bg/`) loaded on 11 of the emulator's searches and 11 of camchrome's. On
+this sample Google treats the persona as it treats Chromium for Android.
