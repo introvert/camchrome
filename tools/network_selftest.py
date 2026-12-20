@@ -23,6 +23,9 @@ Checks (each names the patch it covers):
   webrtc-persona-direct-srflx 1034      persona, no proxy: mDNS host plus an srflx candidate, as stock
   webrtc-context-proxy-no-udp 1034      proxy set per browser context over CDP: no UDP leaves, mDNS only
   webrtc-ip-mock-behind-proxy 100, 1034 --webrtc-ip behind a proxy without the relay: srflx = given IP
+  webrtc-peer-checks-direct   1034      a page's own ICE peer gets connectivity checks (direct)
+  webrtc-peer-checks-blocked-behind-proxy 1034, 1046  behind a proxy, also with --webrtc-ip,
+                                        no check reaches it from this machine's interface
   humanized-click             130       Browser.humanizedClickSelector: trusted click after a path
   humanized-type              993       Browser.humanizedType: trusted keys, Shift for capitals,
                                         uneven human gaps
@@ -441,6 +444,41 @@ def gather_candidates(args, http, pport, ice_url, extra_flags=(), relay=True, pr
             [c for c in cands if " typ srflx" in c], cands)
 
 
+def peer_checks(args, http, pport, stun, stun_port, extra_flags=(), proxy=True):
+    """ICE connectivity checks a page sends to its own peer. The page answers its offer itself
+    with a remote host candidate at the local STUN listener, as a page running its own ICE peer
+    would; every binding request that arrives there left from this machine's interface."""
+    flags = (proxy_flags(f"socks5://127.0.0.1:{pport}") if proxy else []) + [*extra_flags]
+    before = len(stun.seen)
+    b = launch(args, flags)
+    try:
+        cdp = b.open_page()
+        cdp.call("Page.enable")
+        page_loads(cdp, f"http://localhost:{http.port}/", timeout=10)
+        cdp.evaluate("""(async () => {
+          const pc = new RTCPeerConnection({iceServers: []});
+          pc.createDataChannel('x');
+          await pc.setLocalDescription(await pc.createOffer());
+          await new Promise(r => { setTimeout(r, 3000);
+            pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); });
+          const sdp = pc.localDescription.sdp
+            .replace(/a=ice-ufrag:.*\\r\\n/, 'a=ice-ufrag:peer\\r\\n')
+            .replace(/a=ice-pwd:.*\\r\\n/, 'a=ice-pwd:peerpeerpeerpeerpeerpeer\\r\\n')
+            .replace('a=setup:actpass', 'a=setup:active')
+            .replace(/a=candidate:.*\\r\\n/g, '').replace(/a=end-of-candidates\\r\\n/g, '');
+          await pc.setRemoteDescription({type: 'answer', sdp});
+          await pc.addIceCandidate({candidate: 'candidate:1 1 udp 2122260223 127.0.0.1 %d typ host',
+                                    sdpMLineIndex: 0});
+          await new Promise(r => setTimeout(r, 4000));
+          return pc.iceConnectionState;
+        })()""" % stun_port)
+        cdp.close()
+    finally:
+        b.stop()
+    time.sleep(0.3)
+    return len(stun.seen) - before
+
+
 def check_webrtc(args, rep, loop, http):
     stun = Stun()
     t, _ = loop.run(loop.loop.create_datagram_endpoint(lambda: stun,
@@ -531,6 +569,22 @@ def check_webrtc(args, rep, loop, http):
             rep.add("webrtc-ip-mock-behind-proxy", "100, 1034",
                     any(f" {exit_ip} " in c for c in srflx) and not host,
                     f"srflx={srflx} host={host}")
+
+            # 8. A page running its own ICE peer: on a direct connection the connectivity checks
+            #    reach it (positive control); behind a proxy without the relay, with or without
+            #    --webrtc-ip, none leave this machine (1034, 1046). Through a TCP-only proxy
+            #    browserscan read the host IP this way next to the --webrtc-ip exit IP.
+            direct = peer_checks(args, http, pport, stun, stun_port,
+                                 [f"--fingerprint={args.seed}"], proxy=False)
+            proxied = peer_checks(args, http, pport, stun, stun_port,
+                                  [f"--fingerprint={args.seed}"])
+            mocked = peer_checks(args, http, pport, stun, stun_port,
+                                 [f"--fingerprint={args.seed}", f"--webrtc-ip={exit_ip}"])
+            rep.add("webrtc-peer-checks-direct", "1034", direct > 0,
+                    f"checks reaching the page's peer={direct}")
+            rep.add("webrtc-peer-checks-blocked-behind-proxy", "1034, 1046",
+                    direct > 0 and proxied == 0 and mocked == 0,
+                    f"direct={direct} proxy={proxied} proxy+--webrtc-ip={mocked}")
     finally:
         srv.close()
         t.close()

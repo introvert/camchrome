@@ -13,7 +13,7 @@ This repo holds patches, build configuration and scripts. The Chromium source it
 |---|---|---|
 | ungoogled-chromium base (Linux, Windows) | Chromium `159.0.8154.112` | pinned in `UPSTREAM` to the `159.0.8154.112-1` tag (Windows overlay `159.0.8154.112-1.1`); every patch in `patches/series` applies to it in order |
 | ungoogled-chromium-macos overlay | `159.0.8154.107-1.1` | pinned (no .112 tag yet); the series is not yet checked against the macOS tree, which needs a Mac. The last macOS build is 157 |
-| Fingerprint patches (`patches/`) | 120 patches (965 and 1027 dropped on 159; 1029-1045 added) | Linux x64 and arm64 built on 159.0.8154.112 (official ThinLTO+PGO; arm64 cross-compiled); on Linux x64 every local self-test passes for Linux, Windows, macOS and Android personas (fingerprint 68/72/68/72, UA 12, network 15) and the Clearcote audit was run (see below). macOS arm64 was built and audited on 157 |
+| Fingerprint patches (`patches/`) | 121 patches (965 and 1027 dropped on 159; 1029-1046 added) | Linux x64 and arm64 built on 159.0.8154.112 (official ThinLTO+PGO; arm64 cross-compiled); on Linux x64 every local self-test passes for Linux, Windows, macOS and Android personas (fingerprint 68/72/68/72, UA 12, network 15) and the Clearcote audit was run (see below). macOS arm64 was built and audited on 157 |
 | Clearcote stealth audit | 381 checks | 159.0.8154.112 Linux x64, no GPU (`tools/persona_display.py`, persona fonts installed): **Windows 255/255, Android 212/212 and macOS 240/240 with no finding**; **Linux 234/235** with one finding (empty platformVersion), which Chromium leaves empty on Linux by design (`GetPlatformVersion()`), so every real Chrome on Linux shows it |
 
 The current release is Chromium `159.0.8154.112` for Linux x64 and arm64, the version of Google Chrome
@@ -148,6 +148,7 @@ browser.call("Browser.humanizedScroll", {"targetId": tid, "deltaY": 900})
 | `1043-android-persona-avail-screen` | an Android persona's `screen.availHeight` leaves out the system bars (75 CSS px), as Chrome for Android's does |
 | `1044-android-persona-nfc-permission` | an Android persona's NFC permission reads `prompt`; a request with a gesture waits like an open prompt |
 | `1045-lastmodified-persona-timezone` | `document.lastModified` is in the persona's timezone (ICU's), not the host's libc one |
+| `1046-webrtc-ip-no-direct-udp-behind-proxy` | `--webrtc-ip` behind a proxy without the UDP relay keeps its fabricated srflx candidate and sends no UDP from this machine (ICE checks to a page's own peer showed the host IP) |
 
 ## Running on a Linux server without a GPU
 

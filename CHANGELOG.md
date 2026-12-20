@@ -4,6 +4,29 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## Unreleased
+
+### Fixed
+- **1046 (new):** with `--webrtc-ip` behind a proxy that has no UDP relay (any TCP-only proxy),
+  .3 still sent WebRTC UDP from this machine: 1034 made an exception for `--webrtc-ip`, and
+  while the srflx candidate was fabricated (100), the ICE connectivity checks to a page's own
+  peer left from the host interface. Through a TCP-only residential proxy browserscan showed
+  "WebRTC <host IP> (USA)" next to "WebRTC STUN <exit IP>" in 10 of 10 sessions and deducted
+  "IP addresses are different". Now no UDP leaves; the fabricated candidate stays. Verified:
+  `network_selftest` `webrtc-peer-checks-blocked-behind-proxy` (new: fails on .3 with 64
+  checks reaching the peer, passes with 0) and `webrtc-peer-checks-direct` (positive control),
+  all 21 network checks pass; through the same proxy browserscan now scores 100 % with WebRTC
+  "disabled" and STUN at the exit IP.
+
+### Tools
+- `site_checks.py --attach PORT` drives an already running browser (the Android emulator's
+  Chromium); `--wait-scale` stretches the waits for slow hosts.
+
+### Still open
+- fingerprint.com reports `tampering: true` for the Android persona (anomaly score 0.8077 on
+  every seed and device) and for the Windows persona (`anti_detect_browser: true`), not for the
+  Linux persona (docs/ANDROID-REFERENCE.md, "Check sites through a proxy").
+
 ## 159.0.8154.112-camchrome.3 (2026-12-19)
 
 ungoogled-chromium 159.0.8154.112-1, as .2. Found by reading what browserscan.net, creepjs and

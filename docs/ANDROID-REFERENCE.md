@@ -92,3 +92,39 @@ Not changed:
 - `devicePixelRatio`, screen size, P3/HDR, CPU and memory are per device in the persona.
 
 After the fixes, `tools/android_reference.py` reports no difference other than the known ones.
+
+## Check sites through a proxy (2026-12-20, 159.0.8154.112-camchrome.3)
+
+`tools/site_checks.py --attach 9333` drives the emulator's Chromium over DevTools; the camchrome
+Android persona ran under `persona_display.py` at the same time, both through the same sticky
+session of a TCP-only residential proxy (no SOCKS5 UDP ASSOCIATE), 10 sessions. The emulator
+reaches the proxy through a local forwarder that adds the credentials (stock Chromium for
+Android cannot log in to a proxy without a dialog); camchrome used `--proxy-server=http://…
+--proxy-auth` with `--webrtc-ip=<exit IP>` and `--timezone=<exit zone>`, and the emulator was set
+to the same zone (`cmd alarm set-timezone`). Raw texts: `build/site-checks/proxy/s*/`.
+
+The provider's sessions did not hold their IP: 9 of 10 changed exit (and country) within the
+~5 minutes a session took, so "time zone does not match the IP" appears for both browsers alike.
+
+| Site | Emulator Chromium (stock) | camchrome Android persona |
+|---|---|---|
+| deviceandbrowserinfo | human 10/10 | human 10/10 |
+| pixelscan masking | **Masking detected 9/10** (its WebRTC shows the host IP) | No masking 10/10 |
+| pixelscan proxy | No proxy 10/10 | No proxy 10/10 |
+| browserscan score | 80 % ×9, 90 % ×1 | 80 % ×7, 75 % ×2, 85 % ×1 |
+| browserscan "Different operating systems" | 0/10 | **3/10** (open since .3: the kernel probe) |
+| browserscan "WebRTC" field | host IP 10/10 | **host IP 10/10** in .3; with 1046 "disabled" (STUN: exit IP), score 100 % |
+| fingerprint.com tampering | false (3 runs that completed; 7 never loaded in the emulator) | **true 9/9**, anomaly score 0.8077 every time |
+| ProxyShard WebRTC | "Your real IP leaks through WebRTC" 8/10 | "No UDP candidates received" 10/10 |
+| ProxyShard browser check | never finished in the emulator | regular browser, risk 1/100 |
+
+Without a proxy (same host IP for both) the emulator's Chromium was flagged as a bot by
+deviceandbrowserinfo (`hasSuspiciousWeakSignals`: an x86 emulator with SwiftShader), the persona
+was not. The QUIC JA4 differed only because the emulator's profile was warm (resumption token).
+
+Open from this run:
+
+- fingerprint.com's `tampering` is true for the Android persona (anomaly 0.8077, constant over
+  seeds and device models) and for the Windows persona (`anti_detect_browser: true`), false for
+  the Linux persona. Its WebGL parameter and extension hashes are the same for a Mali-G710 and an
+  Adreno 740 persona, which no pair of real phones shares; that is the first suspect.

@@ -41,7 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cdp import CDP, Browser  # noqa: E402
+from cdp import CDP, AttachedBrowser, Browser  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -142,8 +142,13 @@ def run_site(browser: Browser, site: Site, out_dir: Path) -> dict:
         time.sleep(site.wait)
         text = cdp.evaluate("document.body ? document.body.innerText : ''") or ""
         (out_dir / f"{site.key}.txt").write_text(text)
-        shot = cdp.call("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True})
-        (out_dir / f"{site.key}.png").write_bytes(base64.b64decode(shot["data"]))
+        try:
+            # Chromium for Android hangs on captureBeyondViewport; it gets the viewport only.
+            shot = cdp.call("Page.captureScreenshot",
+                            {"format": "png", "captureBeyondViewport": not isinstance(browser, AttachedBrowser)})
+            (out_dir / f"{site.key}.png").write_bytes(base64.b64decode(shot["data"]))
+        except Exception as e:  # the text is the record; a missing screenshot must not drop it
+            result["screenshot_error"] = str(e)[:200]
         values = {}
         for name, pattern in site.extract.items():
             if pattern.startswith("__count__"):
@@ -182,6 +187,11 @@ def main() -> int:
     ap.add_argument("--only", help="comma-separated site keys")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--headless", action="store_true", help="not recommended; see notes")
+    ap.add_argument("--wait-scale", type=float, default=1.0,
+                    help="multiply every site's wait (slow hosts, e.g. the emulator's software GPU)")
+    ap.add_argument("--attach", type=int, metavar="PORT",
+                    help="drive an already running browser on this DevTools port instead of launching "
+                         "one (e.g. the Android emulator's Chromium on 9333); browser switches are ignored")
     ap.add_argument("--out", default=str(REPO / "build/site-checks"))
     args = ap.parse_args()
 
@@ -193,7 +203,7 @@ def main() -> int:
     if args.binary is None:
         args.binary = str(REPO / ("build/src/out/Default/Chromium.app/Contents/MacOS/Chromium"
                                   if sys.platform == "darwin" else "build/src/out/Default/chrome"))
-    if not Path(args.binary).exists():
+    if not args.attach and not Path(args.binary).exists():
         print(f"browser not found: {args.binary}", file=sys.stderr)
         return 2
 
@@ -220,6 +230,8 @@ def main() -> int:
         for s in SITES:
             if s.key == "proxyshard-checker":
                 s.url = args.proxyshard_url
+    for s in SITES:
+        s.wait *= args.wait_scale
     sites = SITES
     if args.only:
         keys = set(args.only.split(","))
@@ -227,8 +239,12 @@ def main() -> int:
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    browser = Browser(args.binary, flags=flags, headless=args.headless,
-                      log_path=str(out_dir / "browser.log"))
+    if args.attach:
+        flags = []
+        browser = AttachedBrowser(args.attach)
+    else:
+        browser = Browser(args.binary, flags=flags, headless=args.headless,
+                          log_path=str(out_dir / "browser.log"))
     results = []
     try:
         print(f"browser: {browser.version.get('Browser')}  flags: {' '.join(flags)}")
