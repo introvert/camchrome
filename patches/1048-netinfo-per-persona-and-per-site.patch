@@ -1,0 +1,124 @@
+camchrome: navigator.connection rtt/downlink vary per persona and per site, as Chrome's do.
+
+Every persona of the default schema reported rtt 50 and downlink 10 on every site: the corpus
+draw (981) ran for --fingerprint-schema=2 only, and the value went to the page as-is. Real Chrome
+passes its network estimate through NetworkStateNotifier::RoundRtt/RoundMbps, which multiply it
+by 0.90-1.10 from a hash of the site's host plus a salt and round to 50 ms / 50 kbps: Google
+Chrome 159 for Android read downlink 1.5 on example.com and 1.65 on www.iana.org in the same
+session. Issue #28 measured the phone persona at 50/10 on every seed.
+
+  * Schema-1 personas (the default) now draw rtt and downlink from the same measured tables as
+    schema 2 (kRttMs, kDownlinkMbps: 180 real Chrome captures), from their own stream of the
+    persona seed, so no other persona field changes. Schema 2 is unchanged.
+  * navigator.connection.rtt/downlink and the Sec-CH-RTT / Sec-CH-Downlink request headers
+    (renderer subresources and browser-side navigations) pass the persona's value through
+    Chrome's own per-host rounding. 50 ms and 10 Mbps (the cap) round to themselves, as in
+    Chrome; values in between differ by site.
+
+--- a/components/ungoogled/persona_profile.cc
++++ b/components/ungoogled/persona_profile.cc
+@@ -1408,6 +1408,15 @@
+     if (p.webgpu_vendor.empty()) p.webgpu_vendor = cc_v;
+     if (p.webgpu_architecture.empty()) p.webgpu_architecture = cc_a;
+   }
++  // camchrome (1048): a schema-1 persona's connection is drawn from the measured tables too
++  // (it was 50 ms / 10 Mbps for every seed), from its own stream so that every other field
++  // of the frozen schema-1 derivation stays byte-identical.
++  if (p.persona_schema < 2) {
++    std::mt19937_64 net_rng(p.persona_seed ^ 0x6e6574696e666f31ull);
++    p.netinfo_rtt_ms = WeightedPick(net_rng, kRttMs);
++    p.netinfo_downlink_mbps = WeightedPick(net_rng, kDownlinkMbps);
++  }
++
+   // clearcote schema 2: size the heap from the FINAL RAM and form factor (see the 0 sentinel in
+   // the schema-2 block). A capture that carried perf_memory.jsHeapSizeLimit already replaced the
+   // sentinel and is left alone.
+--- a/content/browser/client_hints/client_hints.cc
++++ b/content/browser/client_hints/client_hints.cc
+@@ -409,8 +409,10 @@
+   // this the document request kept the host NQE estimate and contradicted the
+   // page it loaded.
+   if (ungoogled::PersonaActive()) {
++    // camchrome (1048): with Chrome's per-host noise, as the page's value.
+     SetHeaderToInt(headers, WebClientHintsType::kRtt_DEPRECATED,
+-                   ungoogled::CurrentPersona().netinfo_rtt_ms);
++                   RoundRtt(url.GetHost(), base::Milliseconds(
++                                               ungoogled::CurrentPersona().netinfo_rtt_ms)));
+     return;
+   }
+ 
+@@ -437,8 +439,12 @@
+   CHECK(headers, base::NotFatalUntil::M160);
+   // camchrome (989): see AddRttHeader().
+   if (ungoogled::PersonaActive()) {
+-    SetHeaderToDouble(headers, WebClientHintsType::kDownlink_DEPRECATED,
+-                      ungoogled::CurrentPersona().netinfo_downlink_mbps);
++    // camchrome (1048): with Chrome's per-host noise, as the page's value.
++    SetHeaderToDouble(
++        headers, WebClientHintsType::kDownlink_DEPRECATED,
++        RoundKbpsToMbps(url.GetHost(),
++                        static_cast<int32_t>(std::lround(
++                            ungoogled::CurrentPersona().netinfo_downlink_mbps * 1000))));
+     return;
+   }
+   std::optional<net::EffectiveConnectionType> web_holdback_ect =
+--- a/third_party/blink/renderer/core/loader/frame_fetch_context.cc
++++ b/third_party/blink/renderer/core/loader/frame_fetch_context.cc
+@@ -700,10 +700,13 @@
+     // camchrome: the wire must carry the same value JavaScript reports. The
+     // persona overrides navigator.connection.rtt/downlink; without this the
+     // header kept the host NQE estimate and contradicted the page.
+-    uint32_t rtt = ungoogled::PersonaActive()
+-                       ? ungoogled::CurrentPersona().netinfo_rtt_ms
+-                       : GetNetworkStateNotifier().RoundRtt(
+-                             request.Url().Host().ToString(), http_rtt);
++    // camchrome (1048): the persona's value gets the same per-host noise as the page's.
++    uint32_t rtt = GetNetworkStateNotifier().RoundRtt(
++        request.Url().Host().ToString(),
++        ungoogled::PersonaActive()
++            ? std::optional<base::TimeDelta>(
++                  base::Milliseconds(ungoogled::CurrentPersona().netinfo_rtt_ms))
++            : http_rtt);
+     request.SetHttpHeaderField(http_names::kRtt_DEPRECATED,
+                                AtomicString(String::Number(rtt)));
+   }
+@@ -717,11 +720,11 @@
+       throughput_mbps = GetNetworkStateNotifier().DownlinkThroughputMbps();
+     }
+ 
+-    double mbps =
++    double mbps = GetNetworkStateNotifier().RoundMbps(
++        request.Url().Host().ToString(),
+         ungoogled::PersonaActive()
+-            ? ungoogled::CurrentPersona().netinfo_downlink_mbps
+-            : GetNetworkStateNotifier().RoundMbps(
+-                  request.Url().Host().ToString(), throughput_mbps);
++            ? std::optional<double>(ungoogled::CurrentPersona().netinfo_downlink_mbps)
++            : throughput_mbps);
+     request.SetHttpHeaderField(http_names::kDownlink_DEPRECATED,
+                                AtomicString(String::Number(mbps)));
+   }
+--- a/third_party/blink/renderer/modules/netinfo/network_information.cc
++++ b/third_party/blink/renderer/modules/netinfo/network_information.cc
+@@ -122,7 +122,9 @@
+   // (RoundRtt granularity). Schema 1 serves the fixed modal 50 ms this used to
+   // hard-code (avoids the ~0 ms datacenter tell); schema 2 draws it from the
+   // corpus-measured distribution. Bypasses the host-derived NetworkStateNotifier.
+-  return ungoogled::CurrentPersona().netinfo_rtt_ms;
++  // camchrome (1048): through Chrome's own per-host noise and 50 ms rounding.
++  return GetNetworkStateNotifier().RoundRtt(
++      Host(), base::Milliseconds(ungoogled::CurrentPersona().netinfo_rtt_ms));
+ }
+ 
+ double NetworkInformation::downlink() {
+@@ -130,7 +132,9 @@
+   // 10.0 (RoundMbps kMaxDownlinkKbps). Schema 1 serves the fixed 10.0 this used
+   // to hard-code (the single most common value); schema 2 draws it from the
+   // corpus-measured distribution. Bypasses the host-derived notifier.
+-  return ungoogled::CurrentPersona().netinfo_downlink_mbps;
++  // camchrome (1048): through Chrome's own per-host noise and 50 kbps rounding.
++  return GetNetworkStateNotifier().RoundMbps(
++      Host(), ungoogled::CurrentPersona().netinfo_downlink_mbps);
+ }
+ 
+ bool NetworkInformation::saveData() const {

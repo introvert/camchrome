@@ -13,8 +13,8 @@ display are visible to pages and differ from a desktop unless they are set up:
 This tool asks the browser for the persona's screen (`--clearcote-validate-persona=current`,
 patch 974), starts Xvfb at exactly that size, starts a window manager, and runs the command with
 DISPLAY pointing at it. A desktop persona renders at 1x, so the X screen is its screen in CSS
-pixels; a phone persona renders at floor(width x dpr) / width (patch 1017), so the X screen is the
-phone's screen at that scale. Pass --scale only if you force another scale factor yourself.
+pixels; a phone persona renders at exactly its ratio (1051) on an X screen of the phone's panel,
+made a whole number of CSS pixels wide (1078 px for a 1080 px panel at 2.625: innerWidth 411). Pass --scale only if you force another scale factor yourself.
 
     tools/persona_display.py --binary build/src/out/Default/chrome \\
         --fingerprint=alice --fingerprint-platform=windows -- \\
@@ -101,8 +101,19 @@ def main() -> int:
     if scale is None:
         # A phone (1017) and a macOS persona (1025, Retina) rasterise at their ratio.
         mac = any(a == "--fingerprint-platform=macos" for a in persona)
-        scale = (math.floor(w * dpr) / w) if ((mobile or mac) and dpr > 1) else 1.0
+        scale = (math.floor(w * dpr) / w) if (mac and dpr > 1) else 1.0
+        if mobile and dpr > 1:
+            scale = dpr  # 1051: a phone rasterises at exactly its ratio
     pw, ph = math.ceil(w * scale), math.ceil(h * scale)
+    if mobile and dpr > 1 and args.scale is None:
+        # 1051: the phone's real panel is CSS size x dpr down to a multiple of 4 (412 x 915 at
+        # 2.625 -> 1080 x 2400; 360 x 780 at 3 -> 1080 x 2340), and a phone's layout viewport is
+        # the whole CSS pixels that fit it (1080 / 2.625 = 411.43 -> innerWidth 411). A desktop
+        # window's size is whole DIPs, rounded up from pixels, so the X screen is made exactly
+        # floor(panel / dpr) DIPs wide (1078 px -> 411), which gives innerWidth 411 next to
+        # screen.width 412 as on the phone (visualViewport.width 411.05, the phone 411.43).
+        panel_w = int(w * dpr) // 4 * 4
+        pw, ph = math.floor(math.floor(panel_w / dpr) * dpr), int(h * dpr) // 4 * 4
     wm = args.wm or next((x for x in WMS if shutil.which(x)), None)
     if not wm:
         raise SystemExit("no window manager found; install openbox or pass --wm")

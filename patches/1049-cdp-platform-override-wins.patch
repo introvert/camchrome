@@ -1,0 +1,24 @@
+camchrome: a CDP navigator.platform override wins over the persona, as it does in Chrome.
+
+Emulation.setNavigatorOverrides({platform}) changed navigator.platform without a persona and was
+ignored with one (--fingerprint-platform was read first), so an automation client could not set
+the value it needed (issue #28). An explicit override is final, as 995 already does for the UA
+and client hints; without one the persona's platform stands.
+
+--- a/third_party/blink/renderer/core/frame/navigator.cc
++++ b/third_party/blink/renderer/core/frame/navigator.cc
+@@ -43,6 +43,14 @@
+ Navigator::Navigator(ExecutionContext* context) : NavigatorBase(context) {}
+ 
+ String Navigator::platform() const {
++  // camchrome (1049): an explicit override (CDP Emulation.setNavigatorOverrides) is final,
++  // as in Chrome and as 995 makes a UA override; the persona's platform is the default.
++  if (DomWindow() && DomWindow()->GetFrame()) {
++    const String& explicit_override =
++        DomWindow()->GetFrame()->GetSettings()->GetNavigatorPlatformOverride();
++    if (!explicit_override.empty())
++      return explicit_override;
++  }
+   const base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
+ 
+   if (command_line->HasSwitch(switches::kFingerprintPlatform)) {

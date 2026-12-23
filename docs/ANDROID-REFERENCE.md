@@ -63,6 +63,64 @@ Picture-in-Picture, `navigator.keyboard`, `windowControlsOverlay`, `navigator.ma
 plugins). `android_reference.py` lists those as known. The emulator's GPU (SwiftShader), CPU
 count, memory, screen and its host mouse (`any-pointer: fine`) are the emulator's, not a phone's.
 
+## Google Chrome 159 for Android (2026-12-23, issue #28)
+
+Since 2026-12-21 the image also has **Google Chrome 159.0.8154.109** (x86_64, installed by the
+Play Store, `com.android.chrome`). It is the better reference wherever Chrome and Chromium differ:
+it is the phone build, branded, and it targets SDK 37. It reads the command-line file too:
+
+```bash
+adb shell am set-debug-app --persistent com.android.chrome
+adb shell "echo 'chrome --no-first-run --disable-fre' > /data/local/tmp/chrome-command-line"
+adb shell am start -n com.android.chrome/com.google.android.apps.chrome.Main -d about:blank
+# dismiss the notifications prompt once, then:
+adb forward tcp:9334 localabstract:chrome_devtools_remote
+tools/coherence_probe.py --attach 9334 --out build/coherence/gchrome.json
+```
+
+`tools/coherence_probe.py` reads the surfaces issue #28 lists (platform, connection, window and
+screen, viewport, WebRTC candidates, UA / UA-CH / `userAgentData`) on example.com and
+iana.org. Direct connection, fresh profile, same emulator:
+
+| Surface | Google Chrome 159.0.8154.109 | Chromium 159.0.8154.0 (AndroidDesktop) | Android persona, .3 + 1046 |
+|---|---|---|---|
+| `navigator.platform` | `Linux armv81` | `Linux armv81` | `Linux armv81` |
+| Brands (full) | Google Chrome, Not/A)Brand, Chromium 159.0.8154.109 | Chromium, Not/A)Brand | Google Chrome, Not/A)Brand, Chromium 159.0.8154.112 |
+| `connection` | wifi, 4g, rtt 100, downlink 1.5 / 1.65 (example.com / iana.org) | wifi, 4g, rtt 100, downlink 2.45 / 2.7 | wifi, 4g, rtt 50, downlink 10 on every seed and site |
+| `screen` / avail | 412x915 / 412x915, availTop 0 | 412x915 / 412x840, availTop 51 | 412x915 / 412x840, availTop 0 |
+| inner / outer | 411x782 / 412x915 | 411x726 / 412x915 | 412x773 / 412x915 |
+| `visualViewport.width` | 411.43 | 411.43 | 412 |
+| WebRTC, data channel only, no camera permission | `10.0.2.16 typ host`, an IPv6 host, `typ srflx raddr 10.0.2.16` | two mDNS `.local` hosts, srflx | one mDNS `.local` host, srflx |
+
+What this changed:
+
+- **WebRTC (1047).** Chrome for Android is built without the mDNS responder, so it shows its
+  LAN address; Chromium's desktop-Android build has one. Forcing `WebRtcHideLocalIpsWithMdns`
+  on in Google Chrome still gives the raw address. The persona now shows a LAN address of its
+  own (never this machine's) and the matching srflx `raddr`.
+- **Screen (1043 dropped).** Google Chrome draws edge to edge (it targets SDK 35+), so
+  `availHeight == height` and `availTop == 0`; 1043 had copied Chromium's 75 px system bars,
+  and .3's persona was a mix of both (840 with availTop 0).
+- **Connection (1048).** Chrome's values carry per-site noise; the persona's were one fixed pair.
+- `outerWidth/outerHeight == screen` on both browsers, so issue #28's "outer == inner" (seen on
+  Chrome 124 on Android 15) does not hold for 159 here; the persona keeps outer == screen.
+
+- **Viewport (1051).** `innerWidth`/`clientWidth` were 412; the phone's are 411 (1080 px / 2.625
+  = 411.43, whole pixels down) next to `screen.width` 412. Now 411. A desktop window's size is
+  whole DIPs, so `visualViewport.width` is 411.05 where the phone's is 411.43.
+- **Fonts (1052).** Measured with the width test detection scripts use (a family against each
+  generic, 72 px canvas text) on 52 names: 22 answered differently. Chrome for Android matches
+  only fonts.xml's family names and aliases, so "Roboto", "Noto Serif", "Droid Sans Mono",
+  "Cutive Mono", "Coming Soon", "Dancing Script" and "Carrois Gothic SC" do not match by name;
+  the weight aliases (`sans-serif-medium`, ...) draw their weight; "courier" is Cutive Mono.
+  Every face was a desktop clone (serif 806.31 px, Noto Serif 941.63; sans-serif 844.80,
+  Roboto 862.00). Now all 52 names and the seven generic widths (unstyled, serif, sans-serif,
+  monospace, system-ui, cursive, fantasy) are identical to Google Chrome's, drawing Android
+  14's own font files (AOSP android14-release, byte-identical to the emulator's).
+
+Still different: `innerHeight` 772 instead of 782 (the desktop window's toolbar is taller than
+the phone's URL bar; the phone's own value moves with the URL bar and the navigation mode).
+
 ## Findings (2026-12-19, camchrome 159.0.8154.112-camchrome.2 vs the reference)
 
 | Surface | Chromium 159 for Android | Android persona in .2 | Fixed by |
@@ -78,7 +136,7 @@ count, memory, screen and its host mouse (`any-pointer: fine`) are the emulator'
 | `permissions.query({name: "nfc"})` | `prompt` | `TypeError` (absent), then `denied` | 1040, 1044 |
 | Order of `Object.getOwnPropertyNames(window)` | no V8 context snapshot: runtime-enabled interfaces right after the ES globals | desktop snapshot order (`Option`, `Image`, ... first) | 1041 |
 | Voices | 64 (Google TTS of the image), default `bg_BG`; `voiceschanged` first with 0 voices, then with all | 51 hand-written, default `bn_BD`, one event | 1035, 1042 |
-| `screen.availHeight` | `height - 75` (button and gesture navigation alike) | `height` | 1043 |
+| `screen.availHeight` | `height - 75` (button and gesture navigation alike) | `height` | 1043, dropped: Google Chrome reports `height` (see above) |
 
 Not changed:
 

@@ -1,0 +1,182 @@
+camchrome: an Android persona's fonts are Android's, by name and by face.
+
+Measured against Google Chrome 159.0.8154.109 on Android 14 (UE1A.230829.036), with the width
+test font-detection scripts use ('"<family>", <generic>' vs the generic, 72 px canvas text):
+
+  * 22 of 52 family names answered differently. Chrome for Android matches a CSS family name
+    only against fonts.xml's named families and aliases. "Roboto", "Noto Serif", "Droid Sans
+    Mono", "Cutive Mono", "Coming Soon", "Dancing Script" and "Carrois Gothic SC" are file
+    names, not family names, and do not match; 992's list had them. "serif-bold" does match
+    and was missing. The weight aliases (sans-serif-thin/light/medium/black, the condensed
+    pair, source-sans-pro-semi-bold, serif-bold) draw their weight; "courier"/"courier new"
+    are serif-monospace (Cutive Mono), not monospace; tahoma/verdana are sans-serif itself.
+  * Every face was a desktop clone: sans-serif Arimo (844.80 px for the probe text; Roboto
+    862.00), serif Tinos (806.31; Noto Serif 941.63), cursive Comic Neue, system-ui a serif.
+
+Now, on a Linux host (scripts/install-persona-fonts.sh fetches the Android 14 font files from
+AOSP's android14-release branch, byte-identical to the emulator's /system/fonts, pinned by
+SHA-256), an Android persona:
+
+  * answers to exactly fonts.xml's 34 names (families and aliases), case-insensitively;
+  * renders each through fonts.xml's own file and weight: sans-serif and its aliases Roboto
+    (variable; weights from the alias; sans-serif-condensed at width 75), serif and its aliases
+    Noto Serif, monospace Droid Sans Mono, serif-monospace Cutive Mono, casual Coming Soon,
+    cursive Dancing Script, sans-serif-smallcaps Carrois Gothic SC, source-sans-pro Source Sans
+    Pro; system-ui is sans-serif (Roboto), as on the phone;
+  * uses Android's generic families for unstyled and generic text: standard and serif "serif",
+    sans-serif "sans-serif", fixed "monospace", cursive "cursive", fantasy "fantasy" (Chrome's
+    Linux defaults named Times New Roman, Arial, Monospace, Comic Sans MS and Impact).
+
+An imported capture's own font list, and Android personas on a macOS host (992), are unchanged.
+
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -4843,6 +4843,19 @@
+     FontFamilyCache::FillFontFamilyMap(profile, prefs::kWebKitMathFontFamilyMap,
+                                        &web_prefs->math_font_family_map);
+   }
++  // camchrome (1052): a phone persona's generic families are Android's own names (Chrome's
++  // Linux defaults are Times New Roman, Arial, Monospace, Comic Sans MS and Impact). Google
++  // Chrome 159 for Android draws unstyled text in serif and system-ui in sans-serif.
++  if (!is_initial_webui && ungoogled::PersonaActive() &&
++      ungoogled::CurrentPersona().mobile) {
++    const std::string common(blink::web_pref::kCommonScript);
++    web_prefs->standard_font_family_map[common] = u"serif";
++    web_prefs->serif_font_family_map[common] = u"serif";
++    web_prefs->sans_serif_font_family_map[common] = u"sans-serif";
++    web_prefs->fixed_font_family_map[common] = u"monospace";
++    web_prefs->cursive_font_family_map[common] = u"cursive";
++    web_prefs->fantasy_font_family_map[common] = u"fantasy";
++  }
+ 
+   web_prefs->default_font_size =
+       prefs->GetInteger(prefs::kWebKitDefaultFontSize);
+--- a/third_party/blink/renderer/platform/fonts/font_cache.cc
++++ b/third_party/blink/renderer/platform/fonts/font_cache.cc
+@@ -380,18 +380,21 @@
+     // SamsungOne on Galaxy are deliberately left out, so the list stays true for every
+     // device row in kAndroidDevices). Without it the Android persona reported no named
+     // font beyond the basic Arial/Times/Courier/Roboto set, which no phone does.
++    // camchrome (1052): exactly fonts.xml's names on Android 14 (UE1A.230829.036), measured
++    // on Google Chrome 159: "Roboto", "Noto Serif", "Droid Sans Mono", "Cutive Mono",
++    // "Coming Soon", "Dancing Script" and "Carrois Gothic SC" are file names and do not
++    // match; "serif-bold" does.
+     return {
+       // named families
+-      "sans-serif", "sans-serif-condensed", "sans-serif-medium", "sans-serif-light",
+-      "sans-serif-thin", "sans-serif-black", "sans-serif-condensed-medium",
+-      "sans-serif-condensed-light", "serif", "monospace", "serif-monospace", "casual",
+-      "cursive", "sans-serif-smallcaps", "source-sans-pro", "source-sans-pro-semi-bold",
+-      "Roboto", "Noto Serif", "Droid Sans Mono", "Cutive Mono", "Coming Soon",
+-      "Dancing Script", "Carrois Gothic SC",
+-      // aliases to sans-serif / serif / monospace
+-      "Arial", "Helvetica", "Tahoma", "Verdana", "Times", "Times New Roman", "Palatino",
++      "sans-serif", "sans-serif-condensed", "serif", "monospace", "serif-monospace",
++      "casual", "cursive", "sans-serif-smallcaps", "source-sans-pro",
++      // aliases
++      "sans-serif-thin", "sans-serif-light", "sans-serif-medium", "sans-serif-black",
++      "Arial", "Helvetica", "Tahoma", "Verdana", "sans-serif-condensed-light",
++      "sans-serif-condensed-medium", "serif-bold", "Times", "Times New Roman", "Palatino",
+       "Georgia", "Baskerville", "Goudy", "fantasy", "ITC Stone Serif",
+-      "sans-serif-monospace", "Monaco", "Courier", "Courier New"
++      "sans-serif-monospace", "Monaco", "Courier", "Courier New",
++      "source-sans-pro-semi-bold"
+     };
+   }
+   return {};
+@@ -432,6 +435,59 @@
+ 
+ // clearcote: case-insensitive membership test against a canonical font list (CSS font
+ // family names are case-insensitive).
++// camchrome (1052): an Android persona on a Linux host renders each fonts.xml name through
++// fonts.xml's own file (scripts/install-persona-fonts.sh installs AOSP's android14-release
++// copies) and weight. `weight` 0 keeps the requested weight; `condensed` is Roboto's wdth 75.
++struct AndroidFace {
++  const char* name;
++  const char* family;
++  int weight;
++  bool condensed;
++};
++static const AndroidFace* AndroidFaceFor(const std::string& requested) {
++  static const AndroidFace kFaces[] = {
++      {"sans-serif", "Roboto", 0, false},
++      {"system-ui", "Roboto", 0, false},
++      {"sans-serif-thin", "Roboto", 100, false},
++      {"sans-serif-light", "Roboto", 300, false},
++      {"sans-serif-medium", "Roboto", 500, false},
++      {"sans-serif-black", "Roboto", 900, false},
++      {"Arial", "Roboto", 0, false},
++      {"Helvetica", "Roboto", 0, false},
++      {"Tahoma", "Roboto", 0, false},
++      {"Verdana", "Roboto", 0, false},
++      {"sans-serif-condensed", "Roboto", 0, true},
++      {"sans-serif-condensed-light", "Roboto", 300, true},
++      {"sans-serif-condensed-medium", "Roboto", 500, true},
++      {"serif", "Noto Serif", 0, false},
++      {"serif-bold", "Noto Serif", 700, false},
++      {"Times", "Noto Serif", 0, false},
++      {"Times New Roman", "Noto Serif", 0, false},
++      {"Palatino", "Noto Serif", 0, false},
++      {"Georgia", "Noto Serif", 0, false},
++      {"Baskerville", "Noto Serif", 0, false},
++      {"Goudy", "Noto Serif", 0, false},
++      {"fantasy", "Noto Serif", 0, false},
++      {"ITC Stone Serif", "Noto Serif", 0, false},
++      {"monospace", "Droid Sans Mono", 0, false},
++      {"sans-serif-monospace", "Droid Sans Mono", 0, false},
++      {"Monaco", "Droid Sans Mono", 0, false},
++      {"serif-monospace", "Cutive Mono", 0, false},
++      {"Courier", "Cutive Mono", 0, false},
++      {"Courier New", "Cutive Mono", 0, false},
++      {"casual", "Coming Soon", 0, false},
++      {"cursive", "Dancing Script", 0, false},
++      {"sans-serif-smallcaps", "Carrois Gothic SC", 0, false},
++      {"source-sans-pro", "Source Sans Pro", 0, false},
++      {"source-sans-pro-semi-bold", "Source Sans Pro", 600, false},
++  };
++  for (const AndroidFace& face : kFaces) {
++    if (base::EqualsCaseInsensitiveASCII(face.name, requested))
++      return &face;
++  }
++  return nullptr;
++}
++
+ static bool FontInListCaseInsensitive(const std::vector<std::string>& list,
+                                       const std::string& family) {
+   for (const std::string& f : list) {
+@@ -764,6 +820,20 @@
+       platform_fonts = persona_fonts;
+ 
+     if (spoofed_platform != current_os) {
++      // camchrome (1052): an Android persona on Linux draws fonts.xml's faces (AndroidFaceFor).
++      if (spoofed_platform == "android" && std::string_view(current_os) == "linux" &&
++          persona_fonts.empty()) {
++        if (const AndroidFace* face = AndroidFaceFor(requested_family)) {
++          FontDescription android_description(font_description);
++          if (face->weight && font_description.Weight() == kNormalWeightValue)
++            android_description.SetWeight(FontSelectionValue(face->weight));
++          if (face->condensed)
++            android_description.SetStretch(kCondensedWidthValue);
++          FontFaceCreationParams android_params(AtomicString(face->family));
++          return font_platform_data_cache_.GetOrCreateFontPlatformData(
++              this, android_description, android_params, alternate_font_name);
++        }
++      }
+       // Cross-OS persona: this host physically lacks the persona OS's fonts, so a requested
+       // persona font would otherwise render absent/mismatched. Render each persona font
+       // through a metric-compatible clone that IS installed here, so the family is present
+--- a/third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc
++++ b/third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc
+@@ -60,6 +60,12 @@
+     DEFINE_THREAD_SAFE_STATIC_LOCAL(AtomicString, cc_segoe, ("Segoe UI"));
+     return cc_segoe;
+   }
++  // camchrome (1052): an Android persona's system-ui is its sans-serif (Roboto), as on the
++  // phone; unset, system-ui fell back to the standard (serif) face.
++  if (ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    DEFINE_THREAD_SAFE_STATIC_LOCAL(AtomicString, cc_android_sans, ("sans-serif"));
++    return cc_android_sans;
++  }
+ #endif
+   return MutableSystemFontFamily();
+ }

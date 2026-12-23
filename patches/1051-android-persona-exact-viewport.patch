@@ -1,0 +1,49 @@
+camchrome: an Android persona's layout viewport is the phone's: innerWidth 411 on a 412 px Pixel.
+
+A Pixel 7 is 1080 device pixels wide at 2.625: Google Chrome 159 for Android reports
+screen.width 412 (rounded up), innerWidth and clientWidth 411 (the whole CSS pixels that fit),
+visualViewport.width 411.43. The persona reported 412 for all three. 1017 rasterised at
+floor(412 x 2.625) / 412 = 2.6238 so that 412 CSS px filled 1081 whole pixels, and the window
+could not be narrower than ~412 CSS px anyway: the toolbar's and tab strip's minimum widths held
+it at 1082 px even when asked for 380 (997 had only removed the 500 px content floor).
+
+  * A phone persona's browser window has no minimum width.
+  * It rasterises at exactly its devicePixelRatio (2.625, 3.0). A desktop window's bounds are
+    whole DIPs, so a fractional 411.43 cannot be shown; tools/persona_display.py makes the X
+    screen floor(panel / dpr) DIPs wide (1078 px for the 1080 px panel), and the maximised
+    window lays out at 411 CSS px: innerWidth and clientWidth 411 next to screen.width and
+    outerWidth 412, as on the phone. visualViewport.width is 411.05 (the phone: 411.43).
+    Devices whose CSS width x dpr is whole (360 x 3.0 = 1080) are unchanged.
+
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -1322,9 +1322,13 @@
+       if ((persona.mobile || camchrome_mac_persona) && persona.screen_width > 0 &&
+           persona.device_pixel_ratio > 1.0 &&
+           !cmd->HasSwitch(switches::kForceDeviceScaleFactor)) {
++        // camchrome (1051): a phone rasterises at exactly its ratio; persona_display.py sizes
++        // the X screen so the layout viewport is the whole CSS pixels of the phone's panel
++        // (innerWidth 411 on a 1080 px Pixel 7). macOS keeps the whole-pixel ratio (exactly 2).
+         const double physical =
+             std::floor(persona.screen_width * persona.device_pixel_ratio);
+-        const double scale = physical / persona.screen_width;
++        const double scale = persona.mobile ? persona.device_pixel_ratio
++                                            : physical / persona.screen_width;
+         cmd->AppendSwitchASCII(switches::kForceDeviceScaleFactor,
+                                base::NumberToString(scale));
+       }
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -829,6 +829,12 @@
+     min_height += 2 * padding;
+     min_width += padding;
+   }
++  // camchrome (1051): no minimum width at all for a phone persona. The toolbar's and tab
++  // strip's minimums held the window at ~412 CSS px, so a 1080 px panel at 2.625 (411.43 CSS
++  // px, as on a Pixel 7) could not be shown.
++  if (phone_persona) {
++    min_width = 0;
++  }
+ 
+   return gfx::Size(min_width, min_height);
+ }
