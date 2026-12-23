@@ -270,3 +270,21 @@ class Browser:
             self._close_log()
             if self._owns_profile:
                 shutil.rmtree(self.profile, ignore_errors=True)
+
+
+class AttachedBrowser(Browser):
+    """A browser that is already running with a DevTools port (e.g. Chromium in the Android
+    emulator behind `adb forward tcp:9333 localabstract:chrome_devtools_remote`). Same interface
+    as Browser; stop() leaves it running."""
+
+    def __init__(self, port: int, timeout: float = 30.0):  # noqa: D401 - no launch
+        self.port = port
+        self.proc = None
+        self._log = subprocess.DEVNULL
+        self._owns_profile = False
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=timeout) as r:
+            self.version = json.load(r)
+
+    def stop(self) -> None:
+        pass
+

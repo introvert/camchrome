@@ -1,0 +1,147 @@
+camchrome: a claimed Chrome or Edge version is always a real release of the engine's major.
+
+Issue #28: "a claimed version can run ahead of the engine", and --fingerprint-brand=edge claimed
+Edge "158.0.0.0" on 158.0.8127.36-camchrome.4, a version Microsoft never shipped (995's Edge
+table had no row for 158 yet). Removing that flag raised the reporter's real-SERP rate from 3% to
+23% in a lab run.
+
+  * --fingerprint-brand-version with --fingerprint-brand=chrome or edge must name the engine's
+    major (Chrome N and Edge N both run Chromium N, and the page reads Chromium N's JS
+    features). Another major is ignored with a warning and the engine's own version is
+    claimed. A bare major ("159") with the chrome brand claims the engine's full build instead
+    of the bare "159" it put into the full-version list.
+  * Edge with no row for the engine's major in kEdgeStable, and no full
+    --fingerprint-brand-version, no longer invents "<major>.0.0.0": plain Chromium is claimed
+    and a warning is logged, as for Opera and Vivaldi without a version.
+  * Without --fingerprint-brand-version every claim already comes from the engine (987, 995):
+    that is the pin-to-engine mode the issue asks for.
+
+--- a/third_party/blink/common/user_agent/user_agent_metadata.cc
++++ b/third_party/blink/common/user_agent/user_agent_metadata.cc
+@@ -314,6 +314,34 @@
+          a.ua_metadata_override == b.ua_metadata_override;
+ }
+ 
++// camchrome (1050): --fingerprint-brand-version, checked. With the chrome or edge brand it must
++// name the engine's major (Chrome N and Edge N run Chromium N, and the page reads its JS
++// features); another major is ignored with a warning. Opera and Vivaldi number their own
++// releases, so theirs is passed through.
++std::string CheckedBrandVersion() {
++  const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess();
++  if (!cmd->HasSwitch(switches::kFingerprintBrandVersion))
++    return std::string();
++  const std::string v = cmd->GetSwitchValueASCII(switches::kFingerprintBrandVersion);
++  const std::string brand =
++      cmd->HasSwitch(switches::kFingerprintBrand)
++          ? base::ToLowerASCII(cmd->GetSwitchValueASCII(switches::kFingerprintBrand))
++          : std::string();
++  if (brand != "chrome" && brand != "edge")
++    return v;
++  auto major_of = [](const std::string& s) { return s.substr(0, s.find('.')); };
++  const std::string engine_major = major_of(ungoogled::EngineVersionNumber());
++  if (major_of(v) == engine_major)
++    return v;
++  static std::atomic<bool> warned{false};
++  if (!warned.exchange(true)) {
++    LOG(WARNING) << "--fingerprint-brand-version=" << v << " is not a " << brand << " "
++                 << engine_major << " release; this engine is Chromium " << engine_major
++                 << ", so its own version is claimed instead";
++  }
++  return std::string();
++}
++
+ // Get Chromium version based on brand and seed
+ // Priority:
+ // 1. If brand is Chrome with custom version -> return custom version
+@@ -327,9 +355,15 @@
+   if (command_line->HasSwitch(switches::kFingerprintBrand)) {
+     std::string brand = base::ToLowerASCII(
+         command_line->GetSwitchValueASCII(switches::kFingerprintBrand));
+-    // 1. Chrome with custom version
+-    if (brand == "chrome" && command_line->HasSwitch(switches::kFingerprintBrandVersion)) {
+-      return command_line->GetSwitchValueASCII(switches::kFingerprintBrandVersion);
++    // 1. Chrome with custom version (camchrome 1050: of the engine's major; a bare major
++    //    claims the engine's full build).
++    if (brand == "chrome") {
++      const std::string custom = CheckedBrandVersion();
++      if (!custom.empty()) {
++        return std::count(custom.begin(), custom.end(), '.') >= 3
++                   ? custom
++                   : ungoogled::EngineVersionNumber();
++      }
+     }
+     // 2. Non-Chrome brand (Edge/Opera/Vivaldi) -> use latest Chromium version
+     if (brand != "chrome" && !brand.empty()) {
+@@ -433,6 +467,28 @@
+   return major + ".0.0.0";
+ }
+ 
++// camchrome (1050): the Edge build to claim: a full --fingerprint-brand-version of the engine's
++// major, else kEdgeStable's row for it. Without either, "" (claim plain Chromium, with a
++// warning): "<major>.0.0.0" is a build Microsoft never shipped.
++std::string EdgeClaimedVersion(const std::string& custom) {
++  if (std::count(custom.begin(), custom.end(), '.') >= 3)
++    return custom;
++  const std::string engine_major = GetMajorVersion(ungoogled::EngineVersionNumber());
++  int major_int = 0;
++  base::StringToInt(engine_major, &major_int);
++  for (const auto& row : ungoogled::fingerprint::kEdgeStable) {
++    if (row.chromium_major == major_int)
++      return row.edge_full_version;
++  }
++  static std::atomic<bool> warned{false};
++  if (!warned.exchange(true)) {
++    LOG(WARNING) << "--fingerprint-brand=edge: no Edge release is known for Chromium "
++                 << engine_major << " (kEdgeStable); pass --fingerprint-brand-version="
++                 << "<full Edge " << engine_major << " build>. Claiming plain Chromium.";
++  }
++  return std::string();
++}
++
+ // camchrome: Opera and Vivaldi have no default version (fingerprint_data.h). Returns the
+ // version to claim for `brand`, or "" when the brand must not be claimed.
+ std::string ExplicitBrandVersion(const std::string& brand,
+@@ -515,17 +571,17 @@
+   if (command_line->HasSwitch(switches::kFingerprintBrand)) {
+     std::string brand_name = base::ToLowerASCII(
+         command_line->GetSwitchValueASCII(switches::kFingerprintBrand));
+-    std::string custom_version = command_line->HasSwitch(switches::kFingerprintBrandVersion)
+-        ? command_line->GetSwitchValueASCII(switches::kFingerprintBrandVersion) : "";
++    std::string custom_version = CheckedBrandVersion();  // camchrome (1050)
+ 
+     if (brand_name == "chrome") {
+       chrome_brand = kChromeDisplayName;
+     } else if (brand_name == "edge") {
+       // Low-entropy Sec-CH-UA uses the major; the full-version-list needs a full build.
+-      std::string edge_full =
+-          ResolveFullVersion(custom_version, EdgeFullVersionForEngine());
+-      additional_brand_major = {kEdgeDisplayName, GetMajorVersion(edge_full)};
+-      additional_brand_full = {kEdgeDisplayName, edge_full};
++      std::string edge_full = EdgeClaimedVersion(custom_version);  // camchrome (1050)
++      if (!edge_full.empty()) {
++        additional_brand_major = {kEdgeDisplayName, GetMajorVersion(edge_full)};
++        additional_brand_full = {kEdgeDisplayName, edge_full};
++      }
+     } else if (brand_name == "opera") {
+       std::string opera_version = ExplicitBrandVersion(brand_name, custom_version);
+       if (!opera_version.empty()) {
+@@ -574,16 +630,14 @@
+ 
+   std::string brand = base::ToLowerASCII(
+       command_line->GetSwitchValueASCII(switches::kFingerprintBrand));
+-  std::string version = command_line->HasSwitch(switches::kFingerprintBrandVersion)
+-      ? command_line->GetSwitchValueASCII(switches::kFingerprintBrandVersion)
+-      : "";
++  std::string version = CheckedBrandVersion();  // camchrome (1050)
+ 
+   if (brand == "chrome") {
+     return "";
+   } else if (brand == "edge") {
+     // Same value the Sec-CH-UA brand lists carry, reduced the way Edge reduces it.
+-    return std::string(kEdgeUASuffix) +
+-           ReducedUAVersion(ResolveFullVersion(version, EdgeFullVersionForEngine()));
++    const std::string edge_full = EdgeClaimedVersion(version);  // camchrome (1050)
++    return edge_full.empty() ? "" : std::string(kEdgeUASuffix) + ReducedUAVersion(edge_full);
+   } else if (brand == "opera") {
+     version = ExplicitBrandVersion(brand, version);
+     return version.empty() ? "" : std::string(kOperaUASuffix) + version;

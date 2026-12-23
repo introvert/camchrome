@@ -63,6 +63,64 @@ Picture-in-Picture, `navigator.keyboard`, `windowControlsOverlay`, `navigator.ma
 plugins). `android_reference.py` lists those as known. The emulator's GPU (SwiftShader), CPU
 count, memory, screen and its host mouse (`any-pointer: fine`) are the emulator's, not a phone's.
 
+## Google Chrome 159 for Android (2026-12-23, issue #28)
+
+Since 2026-12-21 the image also has **Google Chrome 159.0.8154.109** (x86_64, installed by the
+Play Store, `com.android.chrome`). It is the better reference wherever Chrome and Chromium differ:
+it is the phone build, branded, and it targets SDK 37. It reads the command-line file too:
+
+```bash
+adb shell am set-debug-app --persistent com.android.chrome
+adb shell "echo 'chrome --no-first-run --disable-fre' > /data/local/tmp/chrome-command-line"
+adb shell am start -n com.android.chrome/com.google.android.apps.chrome.Main -d about:blank
+# dismiss the notifications prompt once, then:
+adb forward tcp:9334 localabstract:chrome_devtools_remote
+tools/coherence_probe.py --attach 9334 --out build/coherence/gchrome.json
+```
+
+`tools/coherence_probe.py` reads the surfaces issue #28 lists (platform, connection, window and
+screen, viewport, WebRTC candidates, UA / UA-CH / `userAgentData`) on example.com and
+iana.org. Direct connection, fresh profile, same emulator:
+
+| Surface | Google Chrome 159.0.8154.109 | Chromium 159.0.8154.0 (AndroidDesktop) | Android persona, .3 + 1046 |
+|---|---|---|---|
+| `navigator.platform` | `Linux armv81` | `Linux armv81` | `Linux armv81` |
+| Brands (full) | Google Chrome, Not/A)Brand, Chromium 159.0.8154.109 | Chromium, Not/A)Brand | Google Chrome, Not/A)Brand, Chromium 159.0.8154.112 |
+| `connection` | wifi, 4g, rtt 100, downlink 1.5 / 1.65 (example.com / iana.org) | wifi, 4g, rtt 100, downlink 2.45 / 2.7 | wifi, 4g, rtt 50, downlink 10 on every seed and site |
+| `screen` / avail | 412x915 / 412x915, availTop 0 | 412x915 / 412x840, availTop 51 | 412x915 / 412x840, availTop 0 |
+| inner / outer | 411x782 / 412x915 | 411x726 / 412x915 | 412x773 / 412x915 |
+| `visualViewport.width` | 411.43 | 411.43 | 412 |
+| WebRTC, data channel only, no camera permission | `10.0.2.16 typ host`, an IPv6 host, `typ srflx raddr 10.0.2.16` | two mDNS `.local` hosts, srflx | one mDNS `.local` host, srflx |
+
+What this changed:
+
+- **WebRTC (1047).** Chrome for Android is built without the mDNS responder, so it shows its
+  LAN address; Chromium's desktop-Android build has one. Forcing `WebRtcHideLocalIpsWithMdns`
+  on in Google Chrome still gives the raw address. The persona now shows a LAN address of its
+  own (never this machine's) and the matching srflx `raddr`.
+- **Screen (1043 dropped).** Google Chrome draws edge to edge (it targets SDK 35+), so
+  `availHeight == height` and `availTop == 0`; 1043 had copied Chromium's 75 px system bars,
+  and .3's persona was a mix of both (840 with availTop 0).
+- **Connection (1048).** Chrome's values carry per-site noise; the persona's were one fixed pair.
+- `outerWidth/outerHeight == screen` on both browsers, so issue #28's "outer == inner" (seen on
+  Chrome 124 on Android 15) does not hold for 159 here; the persona keeps outer == screen.
+
+- **Viewport (1051).** `innerWidth`/`clientWidth` were 412; the phone's are 411 (1080 px / 2.625
+  = 411.43, whole pixels down) next to `screen.width` 412. Now 411. A desktop window's size is
+  whole DIPs, so `visualViewport.width` is 411.05 where the phone's is 411.43.
+- **Fonts (1052).** Measured with the width test detection scripts use (a family against each
+  generic, 72 px canvas text) on 52 names: 22 answered differently. Chrome for Android matches
+  only fonts.xml's family names and aliases, so "Roboto", "Noto Serif", "Droid Sans Mono",
+  "Cutive Mono", "Coming Soon", "Dancing Script" and "Carrois Gothic SC" do not match by name;
+  the weight aliases (`sans-serif-medium`, ...) draw their weight; "courier" is Cutive Mono.
+  Every face was a desktop clone (serif 806.31 px, Noto Serif 941.63; sans-serif 844.80,
+  Roboto 862.00). Now all 52 names and the seven generic widths (unstyled, serif, sans-serif,
+  monospace, system-ui, cursive, fantasy) are identical to Google Chrome's, drawing Android
+  14's own font files (AOSP android14-release, byte-identical to the emulator's).
+
+Still different: `innerHeight` 772 instead of 782 (the desktop window's toolbar is taller than
+the phone's URL bar; the phone's own value moves with the URL bar and the navigation mode).
+
 ## Findings (2026-12-19, camchrome 159.0.8154.112-camchrome.2 vs the reference)
 
 | Surface | Chromium 159 for Android | Android persona in .2 | Fixed by |
@@ -78,7 +136,7 @@ count, memory, screen and its host mouse (`any-pointer: fine`) are the emulator'
 | `permissions.query({name: "nfc"})` | `prompt` | `TypeError` (absent), then `denied` | 1040, 1044 |
 | Order of `Object.getOwnPropertyNames(window)` | no V8 context snapshot: runtime-enabled interfaces right after the ES globals | desktop snapshot order (`Option`, `Image`, ... first) | 1041 |
 | Voices | 64 (Google TTS of the image), default `bg_BG`; `voiceschanged` first with 0 voices, then with all | 51 hand-written, default `bn_BD`, one event | 1035, 1042 |
-| `screen.availHeight` | `height - 75` (button and gesture navigation alike) | `height` | 1043 |
+| `screen.availHeight` | `height - 75` (button and gesture navigation alike) | `height` | 1043, dropped: Google Chrome reports `height` (see above) |
 
 Not changed:
 
@@ -92,3 +150,60 @@ Not changed:
 - `devicePixelRatio`, screen size, P3/HDR, CPU and memory are per device in the persona.
 
 After the fixes, `tools/android_reference.py` reports no difference other than the known ones.
+
+## Check sites through a proxy (2026-12-20, 159.0.8154.112-camchrome.3)
+
+`tools/site_checks.py --attach 9333` drives the emulator's Chromium over DevTools; the camchrome
+Android persona ran under `persona_display.py` at the same time, both through the same sticky
+session of a TCP-only residential proxy (no SOCKS5 UDP ASSOCIATE), 10 sessions. The emulator
+reaches the proxy through a local forwarder that adds the credentials (stock Chromium for
+Android cannot log in to a proxy without a dialog); camchrome used `--proxy-server=http://…
+--proxy-auth` with `--webrtc-ip=<exit IP>` and `--timezone=<exit zone>`, and the emulator was set
+to the same zone (`cmd alarm set-timezone`). Raw texts: `build/site-checks/proxy/s*/`.
+
+The provider's sessions did not hold their IP: 9 of 10 changed exit (and country) within the
+~5 minutes a session took, so "time zone does not match the IP" appears for both browsers alike.
+
+| Site | Emulator Chromium (stock) | camchrome Android persona |
+|---|---|---|
+| deviceandbrowserinfo | human 10/10 | human 10/10 |
+| pixelscan masking | **Masking detected 9/10** (its WebRTC shows the host IP) | No masking 10/10 |
+| pixelscan proxy | No proxy 10/10 | No proxy 10/10 |
+| browserscan score | 80 % ×9, 90 % ×1 | 80 % ×7, 75 % ×2, 85 % ×1 |
+| browserscan "Different operating systems" | 0/10 | **3/10** (open since .3: the kernel probe) |
+| browserscan "WebRTC" field | host IP 10/10 | **host IP 10/10** in .3; with 1046 "disabled" (STUN: exit IP), score 100 % |
+| fingerprint.com tampering | false (3 runs that completed; 7 never loaded in the emulator) | **true 9/9**, anomaly score 0.8077 every time |
+| ProxyShard WebRTC | "Your real IP leaks through WebRTC" 8/10 | "No UDP candidates received" 10/10 |
+| ProxyShard browser check | never finished in the emulator | regular browser, risk 1/100 |
+
+Without a proxy (same host IP for both) the emulator's Chromium was flagged as a bot by
+deviceandbrowserinfo (`hasSuspiciousWeakSignals`: an x86 emulator with SwiftShader), the persona
+was not. The QUIC JA4 differed only because the emulator's profile was warm (resumption token).
+
+Open from this run:
+
+- fingerprint.com's `tampering` is true for the Android persona (anomaly 0.8077, constant over
+  seeds and device models) and for the Windows persona (`anti_detect_browser: true`), false for
+  the Linux persona. Its WebGL parameter and extension hashes are the same for a Mali-G710 and an
+  Adreno 740 persona, which no pair of real phones shares; that is the first suspect.
+
+## Google Search through the same proxy (2026-12-20, 1046 build)
+
+`tools/google_serp_check.py` opens google.com, clicks the search box, types the query with
+trusted key events, presses Enter and classifies the page: *blocked* (`/sorry/`, "unusual
+traffic"), *degraded* (the enable-JavaScript retry page, the basic HTML version, or fewer than 3
+result links) or *real*. Mobile result links go through `/goto?url=`, which it counts. 10 fresh
+sessions of the TCP-only residential proxy, emulator Chromium and the camchrome Android persona
+at the same time on the same session (fresh profiles, zone of the exit), 3 queries each, ~20 s
+apart. Raw results: `build/serp/proxy/s*/{emu,cam}/results.json`.
+
+| | Real | Degraded | Blocked (`/sorry/`) |
+|---|---|---|---|
+| Emulator Chromium (stock) | 26/30 | 1/30 (the page was still empty when read: the emulator's slowness, not Google) | 3/30 |
+| camchrome Android persona | 26/30 | 0/30 | 4/30 |
+
+Three of each browser's blocks are one session (a Brazilian exit) where Google blocked both
+browsers on every query: the IP, not the browser. camchrome's fourth was the last query of a
+session whose exit rotated from Brazil to Colombia during the run, so which IP it hit is not
+known. BotGuard (`/js/bg/`) loaded on 7 of the emulator's 30 searches and 7 of camchrome's. On
+this sample Google treats the persona as it treats Chromium for Android.

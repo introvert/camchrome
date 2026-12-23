@@ -769,6 +769,15 @@ def major(v: str | None) -> str | None:
     return m.group(1) if m else None
 
 
+def machine_addresses() -> set[str]:
+    """Every address on this machine's interfaces (ip -o addr), to tell them from a persona's."""
+    try:
+        out = subprocess.run(["ip", "-o", "addr"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {line.split()[3].split("/")[0] for line in out.splitlines() if len(line.split()) > 3}
+
+
 def private_ip(token: str) -> bool:
     try:
         ip = ipaddress.ip_address(token)
@@ -935,8 +944,11 @@ def evaluate(a: dict, a_again: dict, b: dict, args, validator: tuple[int, str] |
         rep.add("android-window-global-order", "1041", an.get("speechBeforeOption") is True, "")
         rep.add("android-nfc-permission-prompt", "1044", m.get("nfcPermission") == "prompt",
                 m.get("nfcPermission"))
-        rep.add("android-avail-minus-system-bars", "1043",
-                an.get("systemBars") == 75 and an.get("availWidthFull") is True, an.get("systemBars"))
+        # Google Chrome for Android (targets SDK 35+, so it draws edge to edge) reports
+        # screen.availHeight == screen.height; 1043's "minus the system bars" was Chromium's
+        # non-edge-to-edge build and was dropped.
+        rep.add("android-avail-is-screen", "002",
+                an.get("systemBars") == 0 and an.get("availWidthFull") is True, an.get("systemBars"))
     tx = m.get("text") or {}
     if args.platform == "windows" and not args.stock:
         # DirectWrite changes the width on nearly every 0.01 px size step (FreeType/Fontations
@@ -1101,25 +1113,46 @@ def evaluate(a: dict, a_again: dict, b: dict, args, validator: tuple[int, str] |
                 skip="keyboardError" in m)
     conn = m.get("connection") or {}
     rtt_hdr = hdr.get("rtt")
-    rep.add("rtt-header-equals-connection", "989",
-            rtt_hdr is not None and int(rtt_hdr) == conn.get("rtt"),
+    # Both carry the persona's estimate through Chrome's per-host noise (x0.90-1.10, then 50 ms /
+    # 50 kbps rounding; 1048), the header from the browser process and the page's from the
+    # renderer, each with its own salt, as in Chrome. They agree within that noise; the host's
+    # own estimate (989's bug) would not.
+    def within_noise(h, j, step):
+        return h is not None and j is not None and abs(float(h) - float(j)) <= 0.2 * float(j) + step
+    rep.add("rtt-header-agrees-with-connection", "989 1048",
+            within_noise(rtt_hdr, conn.get("rtt"), 50),
             f"{rtt_hdr} vs {conn.get('rtt')}", skip=rtt_hdr is None and args.stock,
-            persona=True)  # stock Chrome's wire and JS estimates can differ; 989 aligns them
+            persona=True)
     dl_hdr = hdr.get("downlink")
-    rep.add("downlink-header-equals-connection", "989",
-            dl_hdr is not None and float(dl_hdr) == conn.get("downlink"),
+    rep.add("downlink-header-agrees-with-connection", "989 1048",
+            within_noise(dl_hdr, conn.get("downlink"), 0.05),
             f"{dl_hdr} vs {conn.get('downlink')}", skip=dl_hdr is None and args.stock,
             persona=True)
 
     # --- WebRTC ------------------------------------------------------------------
     rtc = m.get("webrtc") or {}
-    leaked = []
+    # This machine's addresses never appear. A desktop persona shows no private address at all
+    # (mDNS names its host); an Android persona shows a LAN address that is not this machine's,
+    # as Chrome for Android, which has no mDNS, shows its own (1047).
+    own = machine_addresses()
+    leaked, lan_hosts, mdns_hosts = [], [], []
     for c in (rtc.get("candidates") or []) + (rtc.get("sdpCandidates") or []):
         parts = c.split()
-        if len(parts) > 4 and private_ip(parts[4]):
-            leaked.append(parts[4])
-    rep.add("webrtc-no-private-ip", "100", not leaked, sorted(set(leaked)), skip=not rtc,
+        if len(parts) <= 7:
+            continue
+        addr, typ = parts[4], parts[7]
+        raddr = parts[parts.index("raddr") + 1] if "raddr" in parts else None
+        for a in (addr, raddr):
+            if a and (a in own or (args.platform != "android" and private_ip(a) and a != "0.0.0.0")):
+                leaked.append(a)
+        if typ == "host":
+            (mdns_hosts if addr.endswith(".local") else lan_hosts).append(addr)
+    rep.add("webrtc-no-private-ip", "100 1047", not leaked, sorted(set(leaked)), skip=not rtc,
             persona=True)
+    if args.platform == "android" and not args.stock:
+        rep.add("android-webrtc-lan-host", "1047",
+                bool(lan_hosts) and not mdns_hosts and all(private_ip(a) for a in lan_hosts),
+                {"lan": sorted(set(lan_hosts)), "mdns": len(mdns_hosts)}, skip=not rtc)
 
     # --- geolocation -------------------------------------------------------------
     if args.location:

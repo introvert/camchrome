@@ -4,6 +4,146 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## 159.0.8154.112-camchrome.4 (2026-12-23)
+
+ungoogled-chromium 159.0.8154.112-1 (unchanged base). Linux x64 and arm64; only x64 is tested
+here (arm64 is cross-compiled from the same patched tree).
+
+### Fixed
+- **1046 (new):** with `--webrtc-ip` behind a proxy that has no UDP relay (any TCP-only proxy),
+  .3 still sent WebRTC UDP from this machine: 1034 made an exception for `--webrtc-ip`, and
+  while the srflx candidate was fabricated (100), the ICE connectivity checks to a page's own
+  peer left from the host interface. Through a TCP-only residential proxy browserscan showed
+  "WebRTC <host IP> (USA)" next to "WebRTC STUN <exit IP>" in 10 of 10 sessions and deducted
+  "IP addresses are different". Now no UDP leaves; the fabricated candidate stays. Verified:
+  `network_selftest` `webrtc-peer-checks-blocked-behind-proxy` (new: fails on .3 with 64
+  checks reaching the peer, passes with 0) and `webrtc-peer-checks-direct` (positive control),
+  all 21 network checks pass; through the same proxy browserscan now scores 100 % with WebRTC
+  "disabled" and STUN at the exit IP.
+
+Issue #28 (an alternate Google results page for camchrome clients) listed six surfaces where
+camchrome differs from Chrome. Three were already fixed in .3 for the builds the issue used
+(platform `Linux armv81` 1039, `connection.type` 1040, WebRTC candidates behind a proxy 1030 and
+1034). The rest, and what a new reference turned up, are below. The reference is now **Google
+Chrome 159.0.8154.109 for Android** (Play Store, on the Android 14 emulator), not only Chromium's
+desktop-Android build, which differs from it in WebRTC, screen and fonts
+(docs/ANDROID-REFERENCE.md, "Google Chrome 159 for Android").
+
+- **1047 (new):** an Android persona offered an mDNS `<uuid>.local` host candidate. Chrome for
+  Android has no mDNS responder and shows its LAN address: Google Chrome gives
+  `10.0.2.16 typ host`, and `typ srflx raddr 10.0.2.16`. The persona now shows a private LAN
+  address of its own (a home-router subnet drawn from the seed, e.g. `192.168.1.197`) with the
+  real port, the same address as the srflx `raddr`, and `network-cost 10` (Wi-Fi; was 999). The
+  socket is unchanged and this machine's addresses never appear; desktop personas keep mDNS, as
+  desktop Chrome does. A page's own two peer connections still reach each other (a phone's LAN
+  address reaches the phone): the renderer's UDP sockets deliver packets for the LAN address to
+  this machine's real one and show their source as the LAN address, so the page only ever sees
+  the LAN address (the Clearcote audit's self-connection check agrees again). Verified: `coherence_probe.py` on six Android seeds and two desktop
+  seeds; `fingerprint_selftest` `android-webrtc-lan-host` (new) and `webrtc-no-private-ip` (now:
+  none of this machine's addresses, and no private address on desktop).
+- **1048 (new):** `navigator.connection` was rtt 50 / downlink 10 for every persona of the default
+  schema on every site (the measured draw ran for `--fingerprint-schema=2` only). Schema-1
+  personas now draw both from the same 180-capture tables, from a separate stream of the seed so
+  no other field changes, and the page's and the `RTT`/`Downlink` hints' values pass through
+  Chrome's own per-site noise (x0.90-1.10, then 50 ms / 50 kbps rounding), as Google Chrome's do
+  (downlink 1.5 on example.com, 1.65 on iana.org). Verified: six Android seeds read (100, 9 /
+  10), (50, 10 / 9.8), (0, 10), (350, 8.6 / 8.2), (300, 10), (50, 10) on two sites; validator 0
+  errors on 5,000 personas per platform.
+- **1049 (new):** a CDP `Emulation.setNavigatorOverrides` platform was ignored under a persona.
+  It now wins, as in Chrome and as 995 makes a UA override win. Verified: `MacIntel` under an
+  Android persona (was `Linux armv81`).
+- **1050 (new):** `--fingerprint-brand-version` could claim a major the engine is not (Chrome 999
+  on a 159 engine; Edge `999.0.0.0`), and Edge with no row for the engine claimed
+  `<major>.0.0.0` (the issue's `158.0.0.0` on 158.0.8127.36). A Chrome or Edge version of
+  another major is now ignored with a warning, a bare major claims the engine's full build, and
+  Edge with no known release claims plain Chromium. Verified: `ua_selftest` 15/15 (3 new cases;
+  2 of them fail on .3).
+- **1043 dropped:** Google Chrome for Android draws edge to edge (it targets SDK 37), so
+  `screen.availHeight == height` and `availTop == 0`. 1043 had copied the 75 px system bars of
+  Chromium's non-edge-to-edge build; .3 reported 840 with availTop 0, which neither shows.
+- **1051 (new):** an Android persona's `innerWidth`/`clientWidth` were 412 on the 412 px devices; a
+  Pixel 7 (1080 px at 2.625) reports 411 next to `screen.width` 412. The toolbar's and tab
+  strip's minimum widths held a phone window at 1082 px; a phone persona's window now has no
+  minimum, it rasterises at exactly its ratio, asks for the window width that reads back as
+  411, and `tools/persona_display.py` sizes the X screen so the maximised window lays out at 411
+  CSS px. Without a window manager it stays at .3's 412 (`render_compare.py` against stock phone
+  emulation: same widths on every page). Verified: `innerWidth` 411, `clientWidth` 411,
+  `outerWidth` 412, `screen.width` 412, `devicePixelRatio` 2.625 (the phone's
+  `visualViewport.width` is 411.43, the persona's 411.05: a desktop window is whole DIPs).
+- **1052 (new):** an Android persona's fonts were desktop clones under 992's guessed name list: 22
+  of 52 family names answered a detection script differently from Google Chrome for Android,
+  and the generic widths differed (serif 806.31 vs 941.63 px, sans-serif 844.80 vs 862.00 for
+  the 72 px probe text; `system-ui` drew serif). It now answers to exactly Android 14's
+  `fonts.xml` names and draws them in Android's own files and weights, which
+  `scripts/install-persona-fonts.sh` fetches from AOSP's android14-release branch
+  (byte-identical to the emulator's `/system/fonts`, pinned by SHA-256); generic families and
+  `system-ui` are the phone's. Verified: all 52 names and all seven generic widths identical to
+  Google Chrome's (`coherence_probe.py`, fonts section).
+- **1053 (new):** Windows and macOS personas used Chrome's Linux generic families: CSS
+  `monospace` drew the host's monospace (693.56 px) instead of Courier New (Windows) or Menlo
+  (macOS), and a macOS persona's cursive and fantasy were Comic Sans MS and Impact. Each now uses
+  its own OS's Chrome defaults; Menlo renders through DejaVu Sans Mono (Menlo's own Vera
+  lineage; it was falling back to proportional Arimo) and a macOS persona's `system-ui`
+  resolves (it fell back to serif). Verified: Windows `monospace` 691.31 (Cousine), macOS
+  693.56 (DejaVu Sans Mono), macOS `system-ui` 844.80; the Linux persona is unchanged and
+  identical to stock Chrome for Testing.
+
+### Checked against 159.0.8154.112-camchrome.3
+`tools/release_check.py` on .3 and on this build, same host, one after the other, then
+`tools/compare_releases.py` (the Android audit, the Android self-test and the network self-test
+were re-run on the final build after the 1047 self-connection fix; the final binary's Android
+audit again reads 213/214 and its Android self-test 86 pass, 0 fail):
+
+| Check | Previous | Candidate |
+|---|---|---|
+| audit-android | 214/214 agree | 213/214 agree |
+| audit-linux | 236/237 agree | 236/237 agree |
+| audit-macos | 242/242 agree | 242/242 agree |
+| audit-windows | 257/257 agree | 257/257 agree |
+| fp-android | 84 pass, 2 fail | 86 pass, 0 fail |
+| fp-linux | 72 pass, 0 fail | 72 pass, 0 fail |
+| fp-macos | 72 pass, 0 fail | 72 pass, 0 fail |
+| fp-windows | 76 pass, 0 fail | 76 pass, 0 fail |
+| net | 20 pass, 1 fail | 21 pass, 0 fail |
+| ua | 13 pass, 2 fail | 15 pass, 0 fail |
+| validator-android | None errors | 0 errors |
+| validator-linux | None errors | 0 errors |
+| validator-macos | None errors | 0 errors |
+| validator-windows | None errors | 0 errors |
+
+- waived regressed: `audit-android.json:host candidates use an mDNS hostname rather than a literal LAN address`: Google Chrome 159.0.8154.109 for Android (Play Store, Android 14 emulator) offers a literal LAN host candidate (10.0.2.16 typ host), also with WebRtcHideLocalIpsWithMdns forced on: Chrome for Android is built without the mDNS responder. 1047 matches it; the audit's expectation is desktop Chrome's.
+- fails on both: `audit-linux.json:desktop client hints are filled in, not left blank`
+- fixed: `fp-android.json:android-avail-is-screen`
+- fixed: `fp-android.json:android-webrtc-lan-host`
+- fixed: `net.json:webrtc-peer-checks-blocked-behind-proxy`
+- fixed: `ua.json:brand chrome, version of another major`
+- fixed: `ua.json:brand edge, version of another major`
+
+No regressions.
+
+The waived check is the audit expecting desktop Chrome's mDNS host candidate from an Android
+persona; Google Chrome for Android does not offer one. Persona library self-test: 40 passed,
+0 failed.
+
+### Tools
+- `site_checks.py --attach PORT` drives an already running browser (the Android emulator's
+  Chromium); `--wait-scale` stretches the waits for slow hosts.
+- `coherence_probe.py` reads issue #28's surfaces plus font names and generic font widths from
+  one page, on camchrome or an attached browser (`--attach 9334` for Google Chrome on the
+  emulator), and `--diff` compares two readings.
+- `google_serp_check.py` classifies real Google searches (real, degraded, blocked).
+- openfingerprint's `capture`/`compare` (github.com/introvert/openfingerprint, CDP `connect`)
+  was used as an independent cross-check; it is what found the Android font difference.
+
+### Still open
+- Android `innerHeight` is 772 where a Pixel 7 in Chrome reads 782 (the desktop toolbar is taller
+  than the phone's URL bar) and `visualViewport.width` 411.05 where it reads 411.43.
+- Request-desktop-site mode (issue #28 item 4) is not emulated.
+- A macOS persona's cursive (Apple Chancery) and system font have no measured clone.
+- fingerprint.com reports `tampering: true` for the Android persona (anomaly score 0.8077 on
+  every seed and device) and for the Windows persona (`anti_detect_browser: true`), not for the
+  Linux persona (docs/ANDROID-REFERENCE.md, "Check sites through a proxy").
+
 ## 159.0.8154.112-camchrome.3 (2026-12-19)
 
 ungoogled-chromium 159.0.8154.112-1, as .2. Found by reading what browserscan.net, creepjs and

@@ -498,8 +498,8 @@ def _fixture(os_name: str) -> dict:
             "hardware_concurrency": 8, "device_memory": 8, "max_touch_points": 5 if mobile else 0,
             "screen": {"width": 412 if mobile else 1920, "height": 915 if mobile else 1080,
                        "avail_width": 412 if mobile else 1920,
-                       # Chrome for Android leaves the system bars out (1043).
-                       "avail_height": 840 if mobile else 1032, "color_depth": 24,
+                       # Google Chrome for Android draws edge to edge: avail == screen.
+                       "avail_height": 915 if mobile else 1032, "color_depth": 24,
                        "device_pixel_ratio": 2.625 if mobile else 1},
             "webgl": {"webgl1": {"debug": {"UNMASKED_VENDOR_WEBGL": vendor,
                                            "UNMASKED_RENDERER_WEBGL": renderer},

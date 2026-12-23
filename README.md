@@ -13,7 +13,7 @@ This repo holds patches, build configuration and scripts. The Chromium source it
 |---|---|---|
 | ungoogled-chromium base (Linux, Windows) | Chromium `159.0.8154.112` | pinned in `UPSTREAM` to the `159.0.8154.112-1` tag (Windows overlay `159.0.8154.112-1.1`); every patch in `patches/series` applies to it in order |
 | ungoogled-chromium-macos overlay | `159.0.8154.107-1.1` | pinned (no .112 tag yet); the series is not yet checked against the macOS tree, which needs a Mac. The last macOS build is 157 |
-| Fingerprint patches (`patches/`) | 120 patches (965 and 1027 dropped on 159; 1029-1045 added) | Linux x64 and arm64 built on 159.0.8154.112 (official ThinLTO+PGO; arm64 cross-compiled); on Linux x64 every local self-test passes for Linux, Windows, macOS and Android personas (fingerprint 68/72/68/72, UA 12, network 15) and the Clearcote audit was run (see below). macOS arm64 was built and audited on 157 |
+| Fingerprint patches (`patches/`) | 127 patches (965, 1027 and 1043 dropped on 159; 1029-1053 added) | Linux x64 and arm64 built on 159.0.8154.112 (official ThinLTO+PGO; arm64 cross-compiled); on Linux x64 every local self-test passes for Linux, Windows, macOS and Android personas (fingerprint 72/76/72/86 for Linux/Windows/macOS/Android, UA 15, network 21) and the Clearcote audit was run (see below). macOS arm64 was built and audited on 157 |
 | Clearcote stealth audit | 381 checks | 159.0.8154.112 Linux x64, no GPU (`tools/persona_display.py`, persona fonts installed): **Windows 255/255, Android 212/212 and macOS 240/240 with no finding**; **Linux 234/235** with one finding (empty platformVersion), which Chromium leaves empty on Linux by design (`GetPlatformVersion()`), so every real Chrome on Linux shows it |
 
 The current release is Chromium `159.0.8154.112` for Linux x64 and arm64, the version of Google Chrome
@@ -145,9 +145,16 @@ browser.call("Browser.humanizedScroll", {"targetId": tid, "deltaY": 900})
 | `1040-android-persona-api-surface` | an Android persona has Chrome for Android's APIs (orientation, Contacts, Web NFC, ContentIndex, Digital Goods, `connection.type`) and not the desktop-only ones (`registerProtocolHandler`, CaptureController, Compute Pressure, built-in AI, Web Install, ...); their methods answer as on a phone instead of killing the tab |
 | `1041-android-persona-window-global-order` | an Android persona's page context is built without the V8 context snapshot, as on every Android build, so `window` lists its globals in Android's order |
 | `1042-android-persona-voices` | an Android persona's voices are an Android 14 phone's Google TTS list (64, default `bg_BG`), announced first empty, then full |
-| `1043-android-persona-avail-screen` | an Android persona's `screen.availHeight` leaves out the system bars (75 CSS px), as Chrome for Android's does |
 | `1044-android-persona-nfc-permission` | an Android persona's NFC permission reads `prompt`; a request with a gesture waits like an open prompt |
 | `1045-lastmodified-persona-timezone` | `document.lastModified` is in the persona's timezone (ICU's), not the host's libc one |
+| `1046-webrtc-ip-no-direct-udp-behind-proxy` | `--webrtc-ip` behind a proxy without the UDP relay keeps its fabricated srflx candidate and sends no UDP from this machine (ICE checks to a page's own peer showed the host IP) |
+| `1047-android-persona-webrtc-lan-host` | an Android persona's WebRTC host candidate is a private LAN address of its own (no mDNS name), with the matching srflx `raddr`, as Chrome for Android, which has no mDNS responder, shows; this machine's addresses never appear |
+| `1048-netinfo-per-persona-and-per-site` | `navigator.connection.rtt`/`downlink` and the `RTT`/`Downlink` hints are drawn per persona (measured tables) and carry Chrome's per-site noise, instead of 50 / 10 everywhere |
+| `1049-cdp-platform-override-wins` | a CDP `Emulation.setNavigatorOverrides` platform wins over the persona, as it does in Chrome |
+| `1050-brand-version-real-releases` | `--fingerprint-brand-version` for Chrome or Edge must be of the engine's major, and Edge with no known release for the engine claims plain Chromium instead of `<major>.0.0.0` |
+| `1051-android-persona-exact-viewport` | an Android persona's layout viewport is the whole CSS pixels of the phone's panel: `innerWidth`/`clientWidth` 411 next to `screen.width` 412 on a 1080 px Pixel 7, as Chrome for Android (it rasterises at exactly its ratio; with `tools/persona_display.py`) |
+| `1052-android-persona-android-fonts` | an Android persona answers to exactly Android 14's `fonts.xml` family names and aliases and draws them in Android's own fonts and weights (Roboto, Noto Serif, Droid Sans Mono, Cutive Mono, ...); generic families and `system-ui` as on the phone |
+| `1053-persona-os-generic-fonts` | Windows and macOS personas use their own OS's generic font families (CSS `monospace` is Courier New / Menlo, not Linux's "Monospace"); Menlo renders through DejaVu Sans Mono; a macOS persona's `system-ui` resolves |
 
 ## Running on a Linux server without a GPU
 
@@ -192,7 +199,11 @@ How to look like a real browser on such a host:
    `scripts/install-persona-fonts.sh --system` (or `--user` without root). A cross-OS persona
    renders each of its OS's fonts through an open metric-compatible clone (Arimo for Arial,
    Carlito for Calibri, Selawik for Segoe UI, WenQuanYi and IPA for the CJK faces, ...); without
-   the clones those families fall back to a generic and pages can measure it.
+   the clones those families fall back to a generic and pages can measure it. An Android persona
+   renders through Android 14's own fonts (Roboto, Noto Serif, Droid Sans Mono, ...), which the
+   script fetches from AOSP pinned by SHA-256 (1052). Use `--dir DIR` and run with
+   `FONTCONFIG_FILE=DIR/fonts.conf` for exact Android serif text: that file also keeps the
+   distribution's newer Noto Serif out, whose advances differ slightly from Android's.
 6. **Run several personas side by side** freely: each browser takes its own block of CPUs (1022).
 7. **Known limits on SwiftShader**: WebGL `MAX_TEXTURE_SIZE` stays at SwiftShader's 8192, so
    textures the page allocates really fit (a desktop D3D11 GPU would report 16384); there is
@@ -201,8 +212,12 @@ How to look like a real browser on such a host:
 
 Every Chrome version claim comes from the engine (159.0.8154.112) or from
 `--fingerprint-brand-version`. `--fingerprint-brand=edge` reports the Edge stable build for the
-engine's Chromium major from 995's table: 158.0.4370.61 on 158, 159.0.4402.72 on 159. A new major reports
-`<major>.0.0.0` until its row is added (`tools/upstream_watch.py` shows Edge stable).
+engine's Chromium major from 995's table: 158.0.4370.61 on 158, 159.0.4402.72 on 159. On a new
+major with no row yet, Edge is not claimed (plain Chromium, with a warning; 1050) until the row
+is added (`tools/upstream_watch.py` shows Edge stable) or a full Edge build of that major is passed
+with `--fingerprint-brand-version`. A `--fingerprint-brand-version` of another major than the
+engine's is ignored for Chrome and Edge, since the page reads the engine's JS features; without
+the switch every claim is the engine's own version.
 Opera and Vivaldi have no reliable default, so `--fingerprint-brand=opera|vivaldi` needs
 `--fingerprint-brand-version=<their version>`; without it plain Chromium is claimed. An Android
 persona claims Google Chrome by default (1008).

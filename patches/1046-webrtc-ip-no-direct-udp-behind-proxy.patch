@@ -1,0 +1,37 @@
+camchrome: --webrtc-ip no longer lets WebRTC UDP leave from this machine behind a proxy.
+
+1034 drops every P2P UDP datagram when the network context is proxied and UDP is not relayed
+through the SOCKS5 proxy, but made an exception for --webrtc-ip. 100 already fabricates the
+srflx candidate at the --webrtc-ip address without sending a STUN request, so nothing needed
+the exception, and it leaked: ICE connectivity checks to a page's own peer left from this
+machine's interface. Through a TCP-only residential proxy browserscan showed "WebRTC <host IP>"
+next to "WebRTC STUN <exit IP>" and deducted "IP addresses are different".
+
+  * --webrtc-ip behind a proxy without the relay: the fabricated candidate stays, no UDP
+    leaves, as on a network that blocks UDP.
+  * --webrtc-ip without a proxy: unchanged (the context is direct, nothing is dropped).
+
+275:  static const bool webrtc_ip =
+277:  static const bool proxy_switch =
+279:  if (webrtc_ip) {
+282:  if (proxy_switch) {
+--- a/services/network/p2p/socket_manager.cc
++++ b/services/network/p2p/socket_manager.cc
+@@ -271,14 +271,11 @@
+   if (P2PUdpRelayedThroughSocks5()) {
+     return false;
+   }
+-  // Runs for every outgoing datagram; read the switches once.
+-  static const bool webrtc_ip =
+-      base::CommandLine::ForCurrentProcess()->HasSwitch("webrtc-ip");
++  // Runs for every outgoing datagram; read the switch once. camchrome (1046): --webrtc-ip
++  // is no exception: 100 fabricates its srflx candidate without sending anything, and an
++  // ICE check to the page's own peer from this interface would show this machine's IP.
+   static const bool proxy_switch =
+       base::CommandLine::ForCurrentProcess()->HasSwitch("proxy-server");
+-  if (webrtc_ip) {
+-    return false;
+-  }
+   if (proxy_switch) {
+     return true;
+   }

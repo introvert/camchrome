@@ -206,6 +206,16 @@ def main() -> int:
         ("brand opera, no version (plain Chromium)", fp + ["--fingerprint-brand=opera"], None, True),
         ("brand opera 140", fp + ["--fingerprint-brand=opera",
                                   "--fingerprint-brand-version=140.0.6074.18"], None, True),
+        # 1050: a brand version of another major is ignored; the engine's is claimed.
+        ("brand chrome, version of another major", fp + ["--fingerprint-brand=chrome",
+                                                         "--fingerprint-brand-version=999.0.1.2"],
+         None, True),
+        ("brand edge, version of another major", fp + ["--fingerprint-brand=edge",
+                                                       "--fingerprint-brand-version=999.0.1.2"],
+         None, True),
+        ("brand chrome, bare engine major", fp + ["--fingerprint-brand=chrome",
+                                                  "--fingerprint-brand-version=ENGINE_MAJOR"],
+         None, True),
         ("persona, android", fp + ["--fingerprint-platform=android"], None, True),
         ("persona, windows", fp + ["--fingerprint-platform=windows"], None, True),
         ("--user-agent Windows Chrome/150", fp + [f"--user-agent={WIN_150}"], None, False),
@@ -227,10 +237,17 @@ def main() -> int:
             print(f"        {e}")
 
     for name, flags, override, own in cases:
+        flags = [f.replace("ENGINE_MAJOR", engine_major or "0") for f in flags]
         r, hdr = run_case(args.binary, server, flags, override, args.headless)
         if engine_major is None:
             engine_major = (token(r["ua"], "Chrome") or "").split(".")[0]
         errs = check_coherent(r, hdr, engine_major if own else None)
+        # 1050: a claimed Chrome or Edge build is a real one, never "<major>.0.0.0".
+        if own:
+            for brand, version in r.get("full") or []:
+                if brand in ("Google Chrome", "Chromium", "Microsoft Edge") and \
+                        version.endswith(".0.0.0"):
+                    errs.append(f"fullVersionList claims {brand} {version}, not a real build")
         results[name] = {"result": r, "headers": hdr, "errors": errs}
         report(name, errs)
 

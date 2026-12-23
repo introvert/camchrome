@@ -1,0 +1,243 @@
+camchrome: an Android persona's WebRTC host candidate is a private LAN address, as Chrome for Android's.
+
+Chrome for Android is built without the mDNS responder (BUILDFLAG(ENABLE_MDNS) is off on
+Android), so it cannot hide the host address behind a "<uuid>.local" name: Google Chrome
+159.0.8154.109 on an Android 14 emulator, no camera permission, offers
+"10.0.2.16 typ host", an IPv6 host and "typ srflx raddr 10.0.2.16". The Android persona offered
+the desktop's mDNS name, which no phone shows. (Chromium's AndroidDesktop build, the earlier
+reference, does have mDNS; Chrome on phones does not.)
+
+Under an Android persona the renderer creates no mDNS responder, and what the page sees of a
+host candidate (onicecandidate, the SDP, getStats) is a private address drawn from the persona
+seed (a home-router subnet), with the real port. A srflx candidate's related address is that same
+private address, as on a phone. The socket itself is unchanged; only the candidate the page and
+the remote peer are told about is rewritten, in PortAllocator::SanitizeCandidate(), the one
+place every local candidate passes on its way out. IPv6 host candidates are not offered (the
+machine's own IPv6 address would be the only one there is). The candidate's network is Wi-Fi
+(network-cost 10), as a phone's; this machine's adapter is unknown to WebRTC (network-cost 999).
+Desktop personas keep mDNS, as desktop Chrome does.
+
+A phone's LAN address reaches the phone itself, so a page that connects two of its own peer
+connections (the Clearcote audit does) succeeds on a phone. The persona's LAN address leads
+nowhere, so the renderer's UDP sockets deliver packets addressed to it to this machine's real
+address (recorded when the candidate is rewritten) and present packets from the real address as
+coming from the LAN address. Both peers see only the LAN address, as on the phone.
+
+--- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
++++ b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h"
+ #include "base/command_line.h"
++#include "base/strings/string_number_conversions.h"
++#include "components/ungoogled/persona_profile.h"
+ #include "third_party/webrtc/p2p/base/port.h"
+ 
+ #include <stddef.h>
+@@ -140,6 +142,22 @@
+ namespace blink {
+ 
+ namespace {
++// camchrome (1047): the phone's address on its Wi-Fi network, fixed per persona: the subnets
++// home routers hand out by default, and a DHCP-pool host number.
++std::string CamchromePhoneLanAddress(uint64_t seed) {
++  static constexpr const char* kSubnets[] = {
++      "192.168.1.", "192.168.1.", "192.168.1.", "192.168.1.", "192.168.0.",
++      "192.168.0.", "192.168.0.", "10.0.0.",    "192.168.100.", "192.168.86.",
++      "192.168.68.", "192.168.31.", "192.168.2.", "192.168.178.", "10.0.1.",
++      "192.168.88."};
++  const uint64_t mixed = (seed ^ 0x6c616e2d686f7374ull) * 0x9E3779B97F4A7C15ull;
++  const char* subnet = kSubnets[(mixed >> 7) % std::size(kSubnets)];
++  const unsigned host = 100 + static_cast<unsigned>((mixed >> 29) % 151);  // 100..250
++  return std::string(subnet) + base::NumberToString(host);
++}
++}  // namespace
++
++namespace {
+ 
+ using PassKey = base::PassKey<PeerConnectionDependencyFactory>;
+ 
+@@ -802,8 +820,11 @@
+       base::WaitableEvent::InitialState::NOT_SIGNALED);
+   std::unique_ptr<MdnsResponderAdapter> mdns_responder;
+ #if BUILDFLAG(ENABLE_MDNS)
++  // camchrome (1047): Chrome for Android is built without mDNS (ENABLE_MDNS); a phone
++  // persona has none either, and shows a LAN address (CamchromePhoneLanAddress()).
+   if (base::FeatureList::IsEnabled(
+-          blink::features::kWebRtcHideLocalIpsWithMdns)) {
++          blink::features::kWebRtcHideLocalIpsWithMdns) &&
++      !(ungoogled::PersonaActive() && ungoogled::CurrentPersona().mobile)) {
+     // Note that MdnsResponderAdapter is created on the main thread to have
+     // access to the connector to the service manager.
+     mdns_responder =
+@@ -1067,6 +1088,12 @@
+         !webrtc::HasForcedWebRtcSrflxIP()) {
+       webrtc::SetWebRtcProxyRelayMode(true);
+     }
++    // camchrome (1047): a phone persona's host candidate carries its LAN address.
++    if (ungoogled::PersonaActive() && ungoogled::CurrentPersona().mobile &&
++        !webrtc::HasWebRtcPhoneHostIP()) {
++      webrtc::SetWebRtcPhoneHostIP(
++          CamchromePhoneLanAddress(ungoogled::CurrentPersona().persona_seed));
++    }
+   }
+ 
+   // Copy the flag from Preference associated with this WebLocalFrame.
+--- a/third_party/blink/renderer/platform/p2p/ipc_socket_factory.cc
++++ b/third_party/blink/renderer/platform/p2p/ipc_socket_factory.cc
+@@ -34,6 +34,7 @@
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ #include "third_party/blink/renderer/platform/wtf/vector.h"
+ #include "third_party/webrtc/api/async_dns_resolver.h"
++#include "third_party/webrtc/p2p/base/port.h"
+ #include "third_party/webrtc/rtc_base/async_packet_socket.h"
+ #include "third_party/webrtc/rtc_base/network/received_packet.h"
+ 
+@@ -418,6 +419,16 @@
+                             size_t data_size,
+                             const webrtc::SocketAddress& address,
+                             const webrtc::AsyncSocketPacketOptions& options) {
++  // camchrome (1047): a phone persona's LAN address stands for this machine's real one. A
++  // page's own peers send to it (a phone's LAN address reaches the phone itself); deliver
++  // to the real address instead. OnDataReceived() maps the source back.
++  if (type_ == network::P2P_SOCKET_UDP && webrtc::HasWebRtcPhoneHostIP() &&
++      address.ipaddr() == webrtc::WebRtcPhoneHostIP()) {
++    const webrtc::IPAddress real = webrtc::WebRtcPhoneRealHostIP();
++    if (real.family() == AF_INET) {
++      return SendTo(data, data_size, webrtc::SocketAddress(real, address.port()), options);
++    }
++  }
+   int result = SendToInternal(data, data_size, address, options);
+   // Ensure a batch is sent in case the packet in the batch has been dropped.
+   if (result < 0 && options.last_packet_in_batch) {
+@@ -705,6 +716,12 @@
+       NOTREACHED();
+     }
+   }
++  // camchrome (1047): packets from this machine's real address are from the page's own peer,
++  // which knows it as the phone persona's LAN address (SendTo()).
++  if (type_ == network::P2P_SOCKET_UDP && webrtc::HasWebRtcPhoneHostIP() &&
++      address_lj.ipaddr() == webrtc::WebRtcPhoneRealHostIP()) {
++    address_lj.SetIP(webrtc::WebRtcPhoneHostIP());
++  }
+   NotifyPacketReceived(webrtc::ReceivedIpPacket(
+       data, address_lj,
+       webrtc::Timestamp::Micros(timestamp.since_origin().InMicroseconds()),
+--- a/third_party/webrtc/p2p/base/port.cc
++++ b/third_party/webrtc/p2p/base/port.cc
+@@ -102,6 +102,43 @@
+ bool IsWebRtcProxyRelayMode() {
+   return CamchromeRelayMode().load(std::memory_order_relaxed);
+ }
++
++namespace {
++std::optional<IPAddress>& CamchromePhoneHostStore() {
++  static std::optional<IPAddress>* ip = new std::optional<IPAddress>();
++  return *ip;
++}
++}  // namespace
++
++void SetWebRtcPhoneHostIP(absl::string_view ip) {
++  IPAddress parsed;
++  if (IPFromString(ip, &parsed)) {
++    MutexLock lock(&ClearcoatForcedIpMutex());
++    CamchromePhoneHostStore() = parsed;
++  }
++}
++bool HasWebRtcPhoneHostIP() {
++  MutexLock lock(&ClearcoatForcedIpMutex());
++  return CamchromePhoneHostStore().has_value();
++}
++IPAddress WebRtcPhoneHostIP() {
++  MutexLock lock(&ClearcoatForcedIpMutex());
++  return CamchromePhoneHostStore().value_or(IPAddress());
++}
++namespace {
++IPAddress& CamchromePhoneRealHostStore() {
++  static IPAddress* ip = new IPAddress();
++  return *ip;
++}
++}  // namespace
++void SetWebRtcPhoneRealHostIP(const IPAddress& ip) {
++  MutexLock lock(&ClearcoatForcedIpMutex());
++  CamchromePhoneRealHostStore() = ip;
++}
++IPAddress WebRtcPhoneRealHostIP() {
++  MutexLock lock(&ClearcoatForcedIpMutex());
++  return CamchromePhoneRealHostStore();
++}
+ namespace {
+ 
+ PacketInfoProtocolType ConvertProtocolTypeToPacketInfoProtocolType(
+@@ -286,9 +323,16 @@
+   // candidate (rewritten in stun_port.cc) is emitted.
+   // camchrome (1030): an mDNS-obfuscated host candidate names a random .local host, not an
+   // address, and stock Chrome always offers one; keep it. A raw host address still never goes.
++  // camchrome (1047): a phone persona's host candidate is kept too: the page is shown the
++  // persona's LAN address in its place (PortAllocator::SanitizeCandidate). Its IPv6 host
++  // candidates are not offered: there is no private address to stand in for this machine's.
++  const bool phone_host = HasWebRtcPhoneHostIP();
++  if (type == IceCandidateType::kHost && phone_host && address.family() == AF_INET6) {
++    return;
++  }
+   if (type == IceCandidateType::kHost &&
+       (HasForcedWebRtcSrflxIP() || IsWebRtcProxyRelayMode()) &&
+-      network_->GetMdnsResponder() == nullptr) {
++      network_->GetMdnsResponder() == nullptr && !phone_host) {
+     return;
+   }
+ 
+--- a/third_party/webrtc/p2p/base/port.h
++++ b/third_party/webrtc/p2p/base/port.h
+@@ -65,6 +65,16 @@
+ // would still describe this machine and are suppressed.
+ RTC_EXPORT void SetWebRtcProxyRelayMode(bool enabled);
+ RTC_EXPORT bool IsWebRtcProxyRelayMode();
++// camchrome (1047): a phone persona's host address. Chrome for Android has no mDNS responder
++// and shows its LAN address; the page is shown this one instead of this machine's
++// (PortAllocator::SanitizeCandidate). Unset (the default) changes nothing.
++RTC_EXPORT void SetWebRtcPhoneHostIP(absl::string_view ip);
++RTC_EXPORT bool HasWebRtcPhoneHostIP();
++RTC_EXPORT IPAddress WebRtcPhoneHostIP();
++// The real address that LAN address stands for (recorded by SanitizeCandidate). A page's own
++// peers reach each other through it, as a phone's do through its LAN address (ipc_socket_factory).
++RTC_EXPORT void SetWebRtcPhoneRealHostIP(const IPAddress& ip);
++RTC_EXPORT IPAddress WebRtcPhoneRealHostIP();
+ 
+ enum class MdnsNameRegistrationStatus {
+   // IP concealment with mDNS is not enabled or the name registration process is
+--- a/third_party/webrtc/p2p/base/port_allocator.cc
++++ b/third_party/webrtc/p2p/base/port_allocator.cc
+@@ -333,8 +333,30 @@
+       ((c.is_stun() && filter_stun_related_address) ||
+        (c.is_relay() && filter_turn_related_address) ||
+        (c.is_prflx() && filter_prflx_related_address));
+-  return c.ToSanitizedCopy(use_hostname_address, filter_related_address,
+-                           /*filter_ufrag=*/false);
++  Candidate out = c.ToSanitizedCopy(use_hostname_address, filter_related_address,
++                                    /*filter_ufrag=*/false);
++  // camchrome (1047): a phone persona shows its LAN address, never this machine's: in the
++  // host candidate (raw, as Chrome for Android has no mDNS) and as a srflx candidate's
++  // related address (Chrome for Android: "typ srflx raddr <LAN address> rport <host
++  // port>"). The forced srflx candidate (100) has the host's port, so it stands in for rport
++  // when the related address was emptied.
++  if (HasWebRtcPhoneHostIP()) {
++    const IPAddress lan = WebRtcPhoneHostIP();
++    // On the phone's Wi-Fi: the network type and cost WebRTC gives a Wi-Fi adapter (this
++    // machine's adapter type is unknown to it, cost 999).
++    out.set_network_type(ADAPTER_TYPE_WIFI);
++    out.set_network_cost(kNetworkCostLow);
++    if (out.is_local() && out.address().hostname().empty()) {
++      if (out.address().family() == AF_INET && !out.address().IsAnyIP())
++        SetWebRtcPhoneRealHostIP(out.address().ipaddr());
++      out.set_address(SocketAddress(lan, out.address().port()));
++    } else if (out.is_stun()) {
++      const int rport = out.related_address().port() ? out.related_address().port()
++                                                     : out.address().port();
++      out.set_related_address(SocketAddress(lan, rport));
++    }
++  }
++  return out;
+ }
+ 
+ void PortAllocatorSession::SubscribePortReady(
