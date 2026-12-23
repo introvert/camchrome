@@ -17,6 +17,12 @@ machine's own IPv6 address would be the only one there is). The candidate's netw
 (network-cost 10), as a phone's; this machine's adapter is unknown to WebRTC (network-cost 999).
 Desktop personas keep mDNS, as desktop Chrome does.
 
+A phone's LAN address reaches the phone itself, so a page that connects two of its own peer
+connections (the Clearcote audit does) succeeds on a phone. The persona's LAN address leads
+nowhere, so the renderer's UDP sockets deliver packets addressed to it to this machine's real
+address (recorded when the candidate is rewritten) and present packets from the real address as
+coming from the LAN address. Both peers see only the LAN address, as on the phone.
+
 --- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
 +++ b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
 @@ -4,6 +4,8 @@
@@ -77,9 +83,49 @@ Desktop personas keep mDNS, as desktop Chrome does.
    }
  
    // Copy the flag from Preference associated with this WebLocalFrame.
+--- a/third_party/blink/renderer/platform/p2p/ipc_socket_factory.cc
++++ b/third_party/blink/renderer/platform/p2p/ipc_socket_factory.cc
+@@ -34,6 +34,7 @@
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ #include "third_party/blink/renderer/platform/wtf/vector.h"
+ #include "third_party/webrtc/api/async_dns_resolver.h"
++#include "third_party/webrtc/p2p/base/port.h"
+ #include "third_party/webrtc/rtc_base/async_packet_socket.h"
+ #include "third_party/webrtc/rtc_base/network/received_packet.h"
+ 
+@@ -418,6 +419,16 @@
+                             size_t data_size,
+                             const webrtc::SocketAddress& address,
+                             const webrtc::AsyncSocketPacketOptions& options) {
++  // camchrome (1047): a phone persona's LAN address stands for this machine's real one. A
++  // page's own peers send to it (a phone's LAN address reaches the phone itself); deliver
++  // to the real address instead. OnDataReceived() maps the source back.
++  if (type_ == network::P2P_SOCKET_UDP && webrtc::HasWebRtcPhoneHostIP() &&
++      address.ipaddr() == webrtc::WebRtcPhoneHostIP()) {
++    const webrtc::IPAddress real = webrtc::WebRtcPhoneRealHostIP();
++    if (real.family() == AF_INET) {
++      return SendTo(data, data_size, webrtc::SocketAddress(real, address.port()), options);
++    }
++  }
+   int result = SendToInternal(data, data_size, address, options);
+   // Ensure a batch is sent in case the packet in the batch has been dropped.
+   if (result < 0 && options.last_packet_in_batch) {
+@@ -705,6 +716,12 @@
+       NOTREACHED();
+     }
+   }
++  // camchrome (1047): packets from this machine's real address are from the page's own peer,
++  // which knows it as the phone persona's LAN address (SendTo()).
++  if (type_ == network::P2P_SOCKET_UDP && webrtc::HasWebRtcPhoneHostIP() &&
++      address_lj.ipaddr() == webrtc::WebRtcPhoneRealHostIP()) {
++    address_lj.SetIP(webrtc::WebRtcPhoneHostIP());
++  }
+   NotifyPacketReceived(webrtc::ReceivedIpPacket(
+       data, address_lj,
+       webrtc::Timestamp::Micros(timestamp.since_origin().InMicroseconds()),
 --- a/third_party/webrtc/p2p/base/port.cc
 +++ b/third_party/webrtc/p2p/base/port.cc
-@@ -102,6 +102,29 @@
+@@ -102,6 +102,43 @@
  bool IsWebRtcProxyRelayMode() {
    return CamchromeRelayMode().load(std::memory_order_relaxed);
  }
@@ -106,10 +152,24 @@ Desktop personas keep mDNS, as desktop Chrome does.
 +  MutexLock lock(&ClearcoatForcedIpMutex());
 +  return CamchromePhoneHostStore().value_or(IPAddress());
 +}
++namespace {
++IPAddress& CamchromePhoneRealHostStore() {
++  static IPAddress* ip = new IPAddress();
++  return *ip;
++}
++}  // namespace
++void SetWebRtcPhoneRealHostIP(const IPAddress& ip) {
++  MutexLock lock(&ClearcoatForcedIpMutex());
++  CamchromePhoneRealHostStore() = ip;
++}
++IPAddress WebRtcPhoneRealHostIP() {
++  MutexLock lock(&ClearcoatForcedIpMutex());
++  return CamchromePhoneRealHostStore();
++}
  namespace {
  
  PacketInfoProtocolType ConvertProtocolTypeToPacketInfoProtocolType(
-@@ -286,9 +309,16 @@
+@@ -286,9 +323,16 @@
    // candidate (rewritten in stun_port.cc) is emitted.
    // camchrome (1030): an mDNS-obfuscated host candidate names a random .local host, not an
    // address, and stock Chrome always offers one; keep it. A raw host address still never goes.
@@ -129,7 +189,7 @@ Desktop personas keep mDNS, as desktop Chrome does.
  
 --- a/third_party/webrtc/p2p/base/port.h
 +++ b/third_party/webrtc/p2p/base/port.h
-@@ -65,6 +65,12 @@
+@@ -65,6 +65,16 @@
  // would still describe this machine and are suppressed.
  RTC_EXPORT void SetWebRtcProxyRelayMode(bool enabled);
  RTC_EXPORT bool IsWebRtcProxyRelayMode();
@@ -139,12 +199,16 @@ Desktop personas keep mDNS, as desktop Chrome does.
 +RTC_EXPORT void SetWebRtcPhoneHostIP(absl::string_view ip);
 +RTC_EXPORT bool HasWebRtcPhoneHostIP();
 +RTC_EXPORT IPAddress WebRtcPhoneHostIP();
++// The real address that LAN address stands for (recorded by SanitizeCandidate). A page's own
++// peers reach each other through it, as a phone's do through its LAN address (ipc_socket_factory).
++RTC_EXPORT void SetWebRtcPhoneRealHostIP(const IPAddress& ip);
++RTC_EXPORT IPAddress WebRtcPhoneRealHostIP();
  
  enum class MdnsNameRegistrationStatus {
    // IP concealment with mDNS is not enabled or the name registration process is
 --- a/third_party/webrtc/p2p/base/port_allocator.cc
 +++ b/third_party/webrtc/p2p/base/port_allocator.cc
-@@ -333,8 +333,28 @@
+@@ -333,8 +333,30 @@
        ((c.is_stun() && filter_stun_related_address) ||
         (c.is_relay() && filter_turn_related_address) ||
         (c.is_prflx() && filter_prflx_related_address));
@@ -164,6 +228,8 @@ Desktop personas keep mDNS, as desktop Chrome does.
 +    out.set_network_type(ADAPTER_TYPE_WIFI);
 +    out.set_network_cost(kNetworkCostLow);
 +    if (out.is_local() && out.address().hostname().empty()) {
++      if (out.address().family() == AF_INET && !out.address().IsAnyIP())
++        SetWebRtcPhoneRealHostIP(out.address().ipaddr());
 +      out.set_address(SocketAddress(lan, out.address().port()));
 +    } else if (out.is_stun()) {
 +      const int rport = out.related_address().port() ? out.related_address().port()

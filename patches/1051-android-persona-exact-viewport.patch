@@ -13,11 +13,40 @@ it at 1082 px even when asked for 380 (997 had only removed the 500 px content f
     screen floor(panel / dpr) DIPs wide (1078 px for the 1080 px panel), and the maximised
     window lays out at 411 CSS px: innerWidth and clientWidth 411 next to screen.width and
     outerWidth 412, as on the phone. visualViewport.width is 411.05 (the phone: 411.43).
-    Devices whose CSS width x dpr is whole (360 x 3.0 = 1080) are unchanged.
+    Devices whose CSS width x dpr is whole (360 x 3.0 = 1080) are unchanged. Without a window
+    manager the window keeps the size it asked for, so the browser asks for the width that
+    reads back as the panel's whole CSS pixels (410 DIP -> 1077 px -> 411); asking for the
+    screen's 412 gave 1082 px and innerWidth 413.
 
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
-@@ -1322,9 +1322,13 @@
+@@ -1304,8 +1304,24 @@
+       const ungoogled::PersonaProfile& persona = ungoogled::CurrentPersona();
+       if (persona.mobile && persona.screen_width > 0 && persona.screen_height > 0 &&
+           !cmd->HasSwitch(switches::kWindowSize)) {
++        // camchrome (1051): the width whose whole pixels at the phone's ratio round back up
++        // to the panel's whole CSS pixels (a 1080 px panel at 2.625: 411; asking 410 DIP
++        // gives 1077 px, read back as 411). Asking the screen's 412 gave 1082 px and 413.
++        int window_width = persona.screen_width;
++        const double dpr = persona.device_pixel_ratio;
++        if (dpr > 1.0) {
++          const int panel = static_cast<int>(persona.screen_width * dpr) / 4 * 4;
++          const int target = static_cast<int>(std::floor(panel / dpr + 1e-9));
++          for (int w = target; w > target - 4; --w) {
++            const double px = std::ceil(w * dpr - 1e-9);
++            if (static_cast<int>(std::ceil(px / dpr - 1e-9)) == target) {
++              window_width = w;
++              break;
++            }
++          }
++        }
+         cmd->AppendSwitchASCII(switches::kWindowSize,
+-                               base::NumberToString(persona.screen_width) + "," +
++                               base::NumberToString(window_width) + "," +
+                                    base::NumberToString(persona.screen_height));
+       }
+       // camchrome (1017): and it rasterises at (nearly) its devicePixelRatio. A page measures
+@@ -1322,9 +1338,13 @@
        if ((persona.mobile || camchrome_mac_persona) && persona.screen_width > 0 &&
            persona.device_pixel_ratio > 1.0 &&
            !cmd->HasSwitch(switches::kForceDeviceScaleFactor)) {
