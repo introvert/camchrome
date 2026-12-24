@@ -4,6 +4,62 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## 159.0.8154.112-camchrome.5 (2026-12-24)
+
+ungoogled-chromium 159.0.8154.112-1 (unchanged base). Android persona only; desktop personas
+are unchanged.
+
+### Fixed
+Users still saw alternative Google results on the Android persona. The persona was diffed against
+**Google Chrome 159.0.8154.109 for Android** (Play Store, Android 14 emulator) on every global, the
+Navigator / Element / MediaDevices / MediaStreamTrack / HTMLMediaElement / HTMLInputElement
+prototypes, 33 permission names, media queries, default styles, fonts and voices
+(docs/ANDROID-REFERENCE.md, "API surface and Google requests"). Earlier patches had taken
+Chromium's desktop-Android build, the Clearcote audit and the desktop variations seed as the
+reference for what a phone has; Google Chrome for Android differs from all three.
+
+- **1054 (new):**
+  - **APIs the phone has but the persona lacked:**
+    - `navigator.hid`, `navigator.keyboard`, `navigator.managed`, `navigator.windowControlsOverlay` (removed by 1008 and 1032), and `Fence`, `FencedFrameConfig`, `HTMLFencedFrameElement`, `window.fence` (switched off by 1023, following the desktop seed). All are back.
+    - They now answer as on the phone: `getLayoutMap()` gives an empty map, `getManagedConfiguration()` rejects with NotSupportedError, and `hid.requestDevice()` resolves `[]`.
+    - `<input capture>` and the WebAuthn `payment` extension were missing; both are added.
+  - **APIs the persona had but the phone lacks:** `navigator.globalPrivacyControl`, `getDisplayMedia`, `setCaptureHandleConfig`/`getCaptureHandle`, `setSinkId`/`sinkId` on media elements, `CropTarget`, `RestrictionTarget`, `ariaActionsElements`, `unspokenPunctuation` and CSS `AccentColor`. All are removed. `new Notification()` now throws "Illegal constructor", as on the phone.
+  - **Permissions:** querying `keyboard-lock`, `pointer-lock` or `captured-surface-control` threw on the phone, while the persona answered granted, granted and prompt. They now throw. `window-management` is denied, as on the phone.
+  - **Defaults:**
+    - `-webkit-tap-highlight-color` is Android's `rgba(51, 181, 229, 0.4)`, not Linux's 18 % black.
+    - CSS `math` draws in sans-serif.
+    - Characters Roboto lacks fall back to the phone's own subsetted Noto Sans Symbols. MathML `<mi>x</mi>` measured 11.30 px with the host's DejaVu Math; it is now 6.64 px, as on the phone. `install-persona-fonts.sh` installs both AOSP files (byte-identical to the phone's) under their own family names.
+  - **Devices:** `bluetooth.getAvailability()`, `isUserVerifyingPlatformAuthenticatorAvailable()` and `getClientCapabilities()` now report Bluetooth, a platform authenticator, passkeys and hybrid transport, as a phone with a screen lock does.
+  - **Voices:** the 89 voices of the current Google TTS, in the phone's order with its first voice as the default. 1042 had an older Google TTS's 64.
+  - **Verified:** the probe diff against Google Chrome is empty for everything Chrome itself decides. What remains differs because of the device or emulator: model, screen, GPU, battery and timezone.
+  - **Self-test:** `fingerprint_selftest` gains `android-chrome-api-surface`, `android-permission-names`, `android-bluetooth-and-platform-authenticator` and `android-keyboard-empty-layout`. It now expects fenced frames and no Global Privacy Control on Android.
+
+### Checked against 159.0.8154.112-camchrome.4
+`tools/release_check.py` ran on .4 and on the candidate on the same idle host, with the same
+`fonts.conf`, then `tools/compare_releases.py` (build/rc/prev5, build/rc/new5).
+
+| Check | .4 | Candidate |
+|---|---|---|
+| audit-android | 213/214 | 213/215 |
+| audit-linux | 236/237 | 236/237 |
+| audit-macos | 242/242 | 242/242 |
+| audit-windows | 257/257 | 257/257 |
+| fp-android | 83 pass, 6 fail | 89 pass, 0 fail |
+| fp-linux / macos / windows | 72 / 72 / 75 pass, 0 / 0 / 1 fail | 72 / 72 / 76 pass, 0 fail |
+| net / ua | 21 / 15 pass | 21 / 15 pass |
+| validators (5,000 personas each) | 0 errors | 0 errors |
+
+- The six fp-android failures on .4 are the new 1054 checks, so they fail on .4 by design.
+- `windows-no-flag-ligature` failed on .4 only because the new `fonts.conf` installs Android's symbol fonts. On the candidate those fonts are kept out of automatic fallback (1054), and the check passes.
+- Failing on both, unchanged from .4: the mDNS row, waived since .4 because Google Chrome for Android shows a literal LAN address; and Linux's blank desktop client hints.
+
+**Waived:** audit-android's new row, "form-factor-gated APIs match the form factor the client hints claim". It scores `navigator.keyboard` and `windowControlsOverlay` as desktop-only ("Chrome for Android does not ship them"). Google Chrome 159.0.8154.109 for Android exposes both, along with `navigator.managed` and `navigator.hid`. In Chromium 159 both attributes are unconditional in the IDL, and their modules build on every platform. The audit's table is wrong for 159; the row's own text warns that availability tables go stale between milestones.
+
+### Still open
+- **`x-browser-*` headers:** Google Chrome sends `x-browser-channel`, `x-browser-copyright`, `x-browser-year` and `x-browser-validation` on every request to Google. The code is not in Chromium, so no camchrome persona sends them, while each claims "Google Chrome". Not addressed.
+- **HEVC** (`canPlayType` is "probably" on the phone; the Linux build has no decoder).
+- **Widevine** (every phone has it; the persona has none).
+
 ## 159.0.8154.112-camchrome.4 (2026-12-23)
 
 ungoogled-chromium 159.0.8154.112-1 (unchanged base). Linux x64 and arm64; only x64 is tested

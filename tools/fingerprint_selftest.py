@@ -468,7 +468,26 @@ async function collectMain(workerUrl) {
                           'attributionSrc' in HTMLAnchorElement.prototype,
                           'setAttributionReporting' in XMLHttpRequest.prototype].filter(Boolean).length,
             gpc: navigator.globalPrivacyControl,
-            hrefTranslate: typeof document.createElement('a').hrefTranslate};
+            hrefTranslate: typeof document.createElement('a').hrefTranslate,
+            // 1054: what Google Chrome for Android has and lacks next to the Linux build.
+            fence: 'fence' in window, fencedFrame: typeof HTMLFencedFrameElement !== 'undefined',
+            keyboardApi: 'keyboard' in navigator,
+            getDisplayMedia: 'getDisplayMedia' in MediaDevices.prototype,
+            cropTarget: 'CropTarget' in window, restrictionTarget: 'RestrictionTarget' in window,
+            ariaActions: 'ariaActionsElements' in Element.prototype,
+            setSinkId: 'setSinkId' in HTMLMediaElement.prototype,
+            inputCapture: 'capture' in HTMLInputElement.prototype,
+            notificationCtor: (() => { try { new Notification(''); return 'ok'; } catch (e) { return e.name; } })(),
+            tapHighlight: getComputedStyle(document.documentElement).webkitTapHighlightColor};
+  o.perm1054 = {};
+  for (const n of ['keyboard-lock', 'pointer-lock', 'captured-surface-control', 'window-management']) {
+    try { o.perm1054[n] = (await navigator.permissions.query({name: n})).state; }
+    catch (e) { o.perm1054[n] = e.name; }
+  }
+  try { o.btAvailable = navigator.bluetooth ? await navigator.bluetooth.getAvailability() : null; }
+  catch (e) { o.btAvailable = String(e); }
+  try { o.uvpaa = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); }
+  catch (e) { o.uvpaa = String(e); }
   // 1024: "native" Blob line endings are the claimed OS's.
   o.blobNative = await new Blob(['a\nb\rc\r\nd'], {endings: 'native'}).text();
   // 1026: the gzip header's OS byte (RFC 1952) is the claimed OS's zlib's.
@@ -918,8 +937,9 @@ def evaluate(a: dict, a_again: dict, b: dict, args, validator: tuple[int, str] |
         seen = ve.get("seen") or []
         rep.add("voiceschanged-at-most-once", "1036, 1042",
                 len(seen) <= 2 and (len(seen) < 2 or seen[0] == 0), ve)
-        rep.add("android-voices-google-tts", "1042",
-                ve.get("voices") == 64 and ve.get("first") == ["Bulgarian Bulgaria", "bg_BG", True], ve)
+        # 1054: Google Chrome 159 for Android with the current Google TTS (1042 had an older 64).
+        rep.add("android-voices-google-tts", "1042 1054",
+                ve.get("voices") == 89 and ve.get("first") == ["Assamese India", "as_IN", True], ve)
     else:
         rep.add("voiceschanged-at-most-once", "1036", ve.get("events", 99) <= 1, ve)
     lm = m.get("lastModified") or {}
@@ -1046,10 +1066,25 @@ def evaluate(a: dict, a_again: dict, b: dict, args, validator: tuple[int, str] |
     kb = m.get("keyboard") or {}
     apis = m.get("apis") or {}
     if args.platform == "android" and not args.stock:
-        desktop_only = [k for k in ("eyeDropper", "wco", "managed", "docPip", "hid") if apis.get(k)]
-        rep.add("android-api-surface", "1008",
+        desktop_only = [k for k in ("eyeDropper", "docPip") if apis.get(k)]
+        rep.add("android-api-surface", "1008 1054",
                 not desktop_only and apis.get("barcode") and apis.get("bluetooth"),
                 desktop_only or apis)
+        # 1054: Google Chrome 159 for Android, measured on the emulator.
+        want = {"hid": True, "wco": True, "managed": True, "keyboardApi": True, "fence": True,
+                "fencedFrame": True, "inputCapture": True, "getDisplayMedia": False,
+                "cropTarget": False, "restrictionTarget": False, "ariaActions": False,
+                "setSinkId": False, "notificationCtor": "TypeError",
+                "tapHighlight": "rgba(51, 181, 229, 0.4)"}
+        bad = {k: apis.get(k) for k, v in want.items() if apis.get(k) != v}
+        rep.add("android-chrome-api-surface", "1054", not bad, bad or "ok")
+        perm = m.get("perm1054") or {}
+        want_perm = {"keyboard-lock": "TypeError", "pointer-lock": "TypeError",
+                     "captured-surface-control": "TypeError", "window-management": "denied"}
+        rep.add("android-permission-names", "1054", perm == want_perm, perm)
+        rep.add("android-bluetooth-and-platform-authenticator", "1054",
+                m.get("btAvailable") is True and m.get("uvpaa") is True,
+                [m.get("btAvailable"), m.get("uvpaa")])
     if args.platform in ("windows", "macos") and not args.stock:
         rep.add("web-bluetooth-present", "1007", apis.get("bluetooth") is True, apis.get("bluetooth"))
     if args.platform == "linux" and not args.stock:
@@ -1060,10 +1095,13 @@ def evaluate(a: dict, a_again: dict, b: dict, args, validator: tuple[int, str] |
                 apis.get("activeText") == "rgb(0, 102, 204)", apis.get("activeText"))
     # A Chromium without Google's variations seed (the stock binary CI runs) shows all three;
     # only the patch fixes them, so they are expected failures under --stock.
-    rep.add("no-seed-retired-ad-apis", "1023", apis.get("seedRetired") == 0, apis.get("seedRetired"),
-            persona=True)
-    rep.add("global-privacy-control-exposed", "1023", apis.get("gpc") is False, apis.get("gpc"),
-            persona=True)
+    # 1054: Chrome for Android's seed keeps Fenced Frames (fence, HTMLFencedFrameElement) and
+    # has no Global Privacy Control.
+    phone = args.platform == "android" and not args.stock
+    rep.add("no-seed-retired-ad-apis", "1023 1054",
+            apis.get("seedRetired") == (2 if phone else 0), apis.get("seedRetired"), persona=True)
+    rep.add("global-privacy-control-exposed", "1023 1054",
+            apis.get("gpc") is (None if phone else False), apis.get("gpc"), persona=True)
     rep.add("href-translate-exposed", "1023", apis.get("hrefTranslate") == "string",
             apis.get("hrefTranslate"), persona=True)
     want_eol = "\r\n" if args.platform == "windows" and not args.stock else "\n"
@@ -1105,8 +1143,9 @@ def evaluate(a: dict, a_again: dict, b: dict, args, validator: tuple[int, str] |
                                             else "portrait-primary"),
                 (apis.get("orientation"), s["width"], s["height"]))
     if args.platform == "android" and not args.stock:
-        # Chrome for Android has no navigator.keyboard (1008).
-        rep.add("android-no-keyboard-api", "1008", "keyboardError" in m,
+        # Google Chrome for Android has navigator.keyboard with an empty layout map (1054).
+        rep.add("android-keyboard-empty-layout", "1054",
+                "keyboardError" not in m and kb.get("size") == 0,
                 m.get("keyboardError") or kb)
     else:
         rep.add("keyboard-layout-map", "150", kb.get("size", 0) > 0, kb,
