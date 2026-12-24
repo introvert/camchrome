@@ -50,6 +50,10 @@ ANDROID_FONTS=(
   "$AOSP_GIT/external/google-fonts/source-sans-pro/+/$AOSP/SourceSansPro-SemiBoldItalic.ttf SourceSansPro-SemiBoldItalic.ttf f819a0030a22a416cf14cda512e731643faf8d5615e833b57c6f2ac2e316643e"
   "$AOSP_GIT/external/google-fonts/source-sans-pro/+/$AOSP/SourceSansPro-Bold.ttf SourceSansPro-Bold.ttf da4f442e66843990825ed4757e27ad3442cad83f9844cc503e8ece85e00f77f2"
   "$AOSP_GIT/external/google-fonts/source-sans-pro/+/$AOSP/SourceSansPro-BoldItalic.ttf SourceSansPro-BoldItalic.ttf 4413cbf92a508e6a6eb0a089ee9bcf1b94f0b366ea755c5c64b6d4755f160c40"
+  # 1054: the phone's symbol fallback (math alphanumerics, arrows, dingbats); byte-identical to
+  # /system/fonts on the Android 14 emulator.
+  "$AOSP_GIT/external/noto-fonts/+/$AOSP/notosanssymbols/NotoSansSymbols-Regular-Subsetted.ttf NotoSansSymbols-Regular-Subsetted.ttf e47300d639a32c08610384baf325f021859da84a7ca129599af5130212dfea43"
+  "$AOSP_GIT/external/noto-fonts/+/$AOSP/notosanssymbols/NotoSansSymbols-Regular-Subsetted2.ttf NotoSansSymbols-Regular-Subsetted2.ttf e178faa39809e969f59ab1eab9680fa8e03f07d728b5ed692f98809fcbed17a0"
 )
 SELAWIK="https://github.com/microsoft/Selawik/releases/download/1.01/Selawik_Release.zip"
 SELAWIK_SHA=3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423
@@ -110,6 +114,17 @@ else
     <glob>*/noto/NotoSerif-Regular.ttf</glob><glob>*/noto/NotoSerif-Bold.ttf</glob>
     <glob>*/noto/NotoSerif-Italic.ttf</glob><glob>*/noto/NotoSerif-BoldItalic.ttf</glob>
   </rejectfont></selectfont>
+  <!-- 1054: Android's subsetted Noto Sans Symbols under their own family names, so an Android
+       persona's fallback (font_cache_linux.cc) reaches them and not the distribution's full
+       Noto Sans Symbols, which shares the name but not the coverage or the metrics. -->
+  <match target="scan">
+    <test name="file" compare="contains"><string>/android/NotoSansSymbols-Regular-Subsetted.ttf</string></test>
+    <edit name="family" mode="assign" binding="same"><string>Android Noto Sans Symbols</string></edit>
+  </match>
+  <match target="scan">
+    <test name="file" compare="contains"><string>/android/NotoSansSymbols-Regular-Subsetted2.ttf</string></test>
+    <edit name="family" mode="assign" binding="same"><string>Android Noto Sans Symbols2</string></edit>
+  </match>
 </fontconfig>
 EOF
     FONTCONFIG_FILE="$dest/fonts.conf" fc-cache >/dev/null 2>&1 || true

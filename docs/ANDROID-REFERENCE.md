@@ -121,6 +121,47 @@ What this changed:
 Still different: `innerHeight` 772 instead of 782 (the desktop window's toolbar is taller than
 the phone's URL bar; the phone's own value moves with the URL bar and the navigation mode).
 
+## Google Chrome 159 for Android: API surface and Google requests (2026-12-24, 1054)
+
+Google Chrome 159.0.8154.109 (Play Store) on the emulator against the .4 Android persona, same
+host and IP. Probes: every global; the prototypes of Navigator, Element, MediaDevices,
+MediaStreamTrack, HTMLMediaElement and HTMLInputElement; 33 permission names; media queries;
+default styles; voices; and the request headers of one Google search (CDP
+`Network.requestWillBeSentExtraInfo`).
+
+| Surface | Chrome for Android | Persona (.4) | Since 1054 |
+|---|---|---|---|
+| `navigator.hid`, `keyboard`, `managed`, `windowControlsOverlay` | present | absent (1008, 1032) | present; `getLayoutMap()` empty, `getManagedConfiguration()` NotSupportedError, `hid.requestDevice()` `[]` |
+| `Fence`, `FencedFrameConfig`, `HTMLFencedFrameElement`, `window.fence` | present | absent (1023, desktop seed) | present |
+| `navigator.globalPrivacyControl` | absent | `false` (1023) | absent |
+| `getDisplayMedia`, `setCaptureHandleConfig`, `getCaptureHandle`, `setSinkId`/`sinkId`, `CropTarget`, `RestrictionTarget`, `ariaActionsElements`, `unspokenPunctuation`, CSS `AccentColor` | absent | present | absent |
+| `new Notification('')` | TypeError (Illegal constructor) | works | TypeError |
+| `HTMLInputElement.capture`, WebAuthn `extension:payment` | present | absent | present |
+| permissions: keyboard-lock, pointer-lock, captured-surface-control | TypeError | granted, granted, prompt | TypeError |
+| permissions: window-management | denied | prompt | denied |
+| `-webkit-tap-highlight-color` | `rgba(51, 181, 229, 0.4)` | `rgba(0, 0, 0, 0.18)` | Android's |
+| CSS `math` / MathML `<mi>x</mi>` | sans-serif / Noto Sans Symbols (subsetted), 6.64 px | serif / DejaVu Math TeX Gyre, 11.30 px | sans-serif / the phone's Noto Sans Symbols |
+| `bluetooth.getAvailability()`, `isUserVerifyingPlatformAuthenticatorAvailable()`, hybrid transport | true | false | true |
+| voices | 89 (Assamese India first, default) | 64 (an older Google TTS, 1042) | the 89 |
+
+Left as they are: HEVC (`canPlayType` "probably" on the phone; the Linux build has no HEVC
+decoder), Widevine (every phone has it, the persona none; claiming it without a CDM would fail
+on use), and what came from the emulator rather than Chrome (GPU, battery, timezone, CPU and
+memory, storage quota, audio latency, colour gamut).
+
+**Google requests.** Google Chrome adds `x-browser-channel: stable`, `x-browser-copyright`,
+`x-browser-year` and `x-browser-validation` (a hash) to every request to Google hosts
+(document, script, XHR, image, ping). The code is not in Chromium, so camchrome sends none of
+them while its client hints claim "Google Chrome"; this applies to every persona. The published
+derivation (SHA-1 of a per-platform API key and the user agent) does not reproduce the Android
+value with the desktop keys. Not addressed. On this IP both browsers got the same results page
+for the same search (the same `xjs.qs` bundle, organic results, AI Overview), so the difference
+does not show without the proxy.
+
+CloakBrowser (github.com/CloakHQ/CloakBrowser) was checked for ideas: its browser is closed
+source, it has no Android persona yet (only Windows and macOS) and sends none of the
+`x-browser-*` headers.
+
 ## Findings (2026-12-19, camchrome 159.0.8154.112-camchrome.2 vs the reference)
 
 | Surface | Chromium 159 for Android | Android persona in .2 | Fixed by |

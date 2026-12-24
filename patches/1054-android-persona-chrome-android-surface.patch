@@ -1,0 +1,528 @@
+camchrome: an Android persona's Web API surface, permissions and defaults are Google Chrome 159 for Android's.
+
+Diffed against Google Chrome 159.0.8154.109 for Android (Play Store, Pixel 7 emulator, Android
+14) on https://example.com/: every global, the prototypes of Navigator, Element, MediaDevices,
+MediaStreamTrack, HTMLMediaElement and HTMLInputElement, permission queries, media queries and
+default styles. 1008 and 1040 had taken Chromium's desktop-Android build and the Clearcote audit
+as the reference for what phones lack, and 1023 follows the desktop variations seed; Google
+Chrome for Android differs from all three:
+
+  * it has navigator.hid (HID*), navigator.keyboard (getLayoutMap() resolves an empty map),
+    navigator.managed (getManagedConfiguration() rejects NotSupportedError "Managed
+    Configuration API is not supported on this platform.") and navigator.windowControlsOverlay,
+    which 1008 removed; requestDevice() with a gesture resolves [] (no chooser on a phone);
+  * it has Fence, FencedFrameConfig, HTMLFencedFrameElement and window.fence (1023 turned
+    kFencedFrames off) and no navigator.globalPrivacyControl (1023 turned it on);
+  * it has HTMLInputElement.capture (MediaCapture) and the WebAuthn payment extension
+    (SecurePaymentConfirmation);
+  * it lacks what the Linux build exposes: Element.ariaActionsElements, HTMLMediaElement
+    setSinkId/sinkId, MediaDevices.getDisplayMedia and setCaptureHandleConfig,
+    MediaStreamTrack.getCaptureHandle, CropTarget, RestrictionTarget, CSS AccentColor /
+    AccentColorText, SpeechRecognition.unspokenPunctuation, and `new Notification()` (Illegal
+    constructor);
+  * permissions.query: keyboard-lock and pointer-lock throw TypeError ("... isn't available on
+    this platform."), captured-surface-control throws ("... is not enabled."), and
+    window-management is "denied" (the persona: granted, granted, prompt, prompt);
+  * -webkit-tap-highlight-color defaults to rgba(51, 181, 229, 0.4) (Linux: 18% black);
+  * CSS math (and MathML) draws in sans-serif (the persona: serif, 36.3 px for the probe
+    formula where the phone draws 31.8);
+  * bluetooth.getAvailability() is true, isUserVerifyingPlatformAuthenticatorAvailable() is
+    true and getClientCapabilities() reports userVerifyingPlatformAuthenticator,
+    passkeyPlatformAuthenticator and hybridTransport (a phone has Bluetooth and a screen lock);
+  * its voice list is Google TTS's 89 voices (Assamese India first, the default); 1042 had an
+    older Google TTS's 64;
+  * characters Roboto lacks fall back to the phone's subsetted Noto Sans Symbols (MathML
+    <mi>x</mi>: 6.64 px; the persona took the host's DejaVu Math TeX Gyre, 11.30 px).
+    install-persona-fonts.sh installs both AOSP files and gives them their own family names,
+    which automatic fallback skips, so other personas never draw in them;
+  * navigator.keyboard, managed and windowControlsOverlay are no longer deleted (1032).
+
+Desktop personas and no persona are unchanged.
+
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -1324,6 +1324,24 @@
+                                base::NumberToString(window_width) + "," +
+                                    base::NumberToString(persona.screen_height));
+       }
++      // camchrome (1054): Google Chrome for Android keeps Fenced Frames and has no Global
++      // Privacy Control; 1023 follows the desktop seed. A feature the command line already
++      // names, either way, is left as it is.
++      if (ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++        const auto merge = [cmd](const char* target, const char* feature) {
++          const std::string enabled = cmd->GetSwitchValueASCII(switches::kEnableFeatures);
++          const std::string disabled = cmd->GetSwitchValueASCII(switches::kDisableFeatures);
++          if (enabled.find(feature) != std::string::npos ||
++              disabled.find(feature) != std::string::npos) {
++            return;
++          }
++          std::string value = cmd->GetSwitchValueASCII(target);
++          value += value.empty() ? feature : std::string(",") + feature;
++          cmd->AppendSwitchASCII(target, value);
++        };
++        merge(switches::kEnableFeatures, "FencedFrames");
++        merge(switches::kDisableFeatures, "GlobalPrivacyControlApi");
++      }
+       // camchrome (1017): and it rasterises at (nearly) its devicePixelRatio. A page measures
+       // the raster scale (ResizeObserver device-pixel-content-box, srcset), which stayed 1x.
+       // X11 windows are whole pixels, so the scale is chosen to make the phone's width a
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -4855,6 +4855,8 @@
+     web_prefs->fixed_font_family_map[common] = u"monospace";
+     web_prefs->cursive_font_family_map[common] = u"cursive";
+     web_prefs->fantasy_font_family_map[common] = u"fantasy";
++    // camchrome (1054): CSS math and MathML draw in sans-serif on the phone.
++    web_prefs->math_font_family_map[common] = u"sans-serif";
+   }
+   // camchrome (1053): a Windows or macOS persona's generic families are that OS's Chrome
+   // defaults (locale_settings_win.grd / locale_settings_mac.grd), not Linux's.
+--- a/content/browser/bluetooth/web_bluetooth_service_impl.cc
++++ b/content/browser/bluetooth/web_bluetooth_service_impl.cc
+@@ -9,6 +9,7 @@
+ // from this class and it will be added to the map at that time.
+ 
+ #include "content/browser/bluetooth/web_bluetooth_service_impl.h"
++#include "components/ungoogled/persona_profile.h"  // camchrome (1054)
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -824,6 +825,13 @@
+     return;
+   }
+ 
++  // camchrome (1054): every phone has a Bluetooth adapter.
++  if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    std::move(callback).Run(/*result=*/true);
++    return;
++  }
++
+   if (!BluetoothAdapterFactoryWrapper::Get().IsLowEnergySupported()) {
+     std::move(callback).Run(/*result=*/false);
+     return;
+--- a/content/browser/permissions/permission_controller_impl.cc
++++ b/content/browser/permissions/permission_controller_impl.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "content/browser/permissions/permission_controller_impl.h"
++#include "components/ungoogled/persona_profile.h"  // camchrome (1054)
+ 
+ #include <optional>
+ #include <string>
+@@ -536,6 +537,18 @@
+     return;
+   }
+ 
++  // camchrome (1054): a window-management request is denied on Android, without a prompt.
++  if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid &&
++      request_description.permissions.size() == 1 &&
++      blink::PermissionDescriptorToPermissionType(
++          request_description.permissions[0]) ==
++          blink::PermissionType::WINDOW_MANAGEMENT) {
++    std::move(callback).Run(
++        std::vector<PermissionResult>{PermissionResult(PermissionStatus::DENIED)});
++    return;
++  }
++
+   for (const auto& permission : request_description.permissions) {
+     NotifySchedulerAboutPermissionRequest(
+         render_frame_host,
+@@ -652,6 +665,13 @@
+     return PermissionResult(PermissionStatus::DENIED);
+   }
+ 
++  // camchrome (1054): Chrome for Android has no window-management permission (denied).
++  if (permission_type == blink::PermissionType::WINDOW_MANAGEMENT &&
++      ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    return PermissionResult(PermissionStatus::DENIED);
++  }
++
+   PermissionResult result =
+       VerifyContextOfCurrentDocument(permission_type, render_frame_host);
+   if (result.status == PermissionStatus::DENIED) {
+--- a/content/browser/webauth/authenticator_common_impl.cc
++++ b/content/browser/webauth/authenticator_common_impl.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "content/browser/webauth/authenticator_common_impl.h"
++#include "components/ungoogled/persona_profile.h"  // camchrome (1054)
+ 
+ #include <algorithm>
+ #include <array>
+@@ -2286,6 +2287,12 @@
+ 
+ void AuthenticatorCommonImpl::IsHybridTransportSupported(
+     base::OnceCallback<void(bool)> callback) {
++  // camchrome (1054): a phone has Bluetooth, so hybrid (caBLE) transport.
++  if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    std::move(callback).Run(true);
++    return;
++  }
+   if (!device::BluetoothAdapterFactory::Get()->IsLowEnergySupported()) {
+     std::move(callback).Run(false);
+     return;
+@@ -2302,6 +2309,13 @@
+     blink::mojom::Authenticator::
+         IsUserVerifyingPlatformAuthenticatorAvailableCallback callback,
+     bool is_get_client_capabilities_call) {
++  // camchrome (1054): a phone with a screen lock has a user-verifying platform
++  // authenticator.
++  if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    std::move(callback).Run(true);
++    return;
++  }
+   WebAuthenticationRequestProxy* proxy =
+       GetWebAuthnRequestProxyIfActive(caller_origin);
+   if (proxy) {
+--- a/content/child/runtime_features.cc
++++ b/content/child/runtime_features.cc
+@@ -501,7 +501,16 @@
+   if (ungoogled::PersonaActive() &&
+       ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
+     for (const char* name : {"EyeDropperAPI", "DocumentPictureInPictureAPI", "FontAccess",
+-                             "WebHID", "CamchromeDesktopOnlyNavigatorApis",
++                             // camchrome (1054): Google Chrome 159 for Android has WebHID,
++                             // navigator.keyboard, managed and windowControlsOverlay (1008
++                             // removed them), and lacks these, which the Linux build ships.
++                             "AriaActions", "AudioOutputDevices", "CaptureHandle",
++                             "GetDisplayMedia", "CSSAccentColorKeyword",
++                             "CSSSystemAccentColor", "RegionCapture", "ElementCapture",
++                             "CapturedSurfaceControl", "NotificationConstructor",
++                             "WebSpeechUnspokenPunctuation", "WebSpeechTimestamps",
++                             "SelectAudioOutput", "MediaCaptionSettingsButton",
++                             "AIPromptAPIMultimodalInput",
+                              // camchrome (1040): desktop-only, absent on Android 159.
+                              "NavigatorContentUtils", "CaptureController",
+                              "ComputePressure", "AIPromptAPI", "AISummarizationAPI",
+@@ -513,7 +522,10 @@
+     // camchrome (1040): stable on Android only.
+     for (const char* name : {"OrientationEvent", "ContactsManager",
+                              "ContactsManagerExtraProperties", "WebNFC", "ContentIndex",
+-                             "DigitalGoods", "NetInfoDownlinkMax"}) {
++                             "DigitalGoods", "NetInfoDownlinkMax",
++                             // camchrome (1054): <input capture>, the WebAuthn payment
++                             // extension.
++                             "MediaCapture", "SecurePaymentConfirmation"}) {
+       WebRuntimeFeatures::EnableFeatureFromString(name, true);
+     }
+   }
+--- a/third_party/blink/renderer/bindings/core/v8/local_window_proxy.cc
++++ b/third_party/blink/renderer/bindings/core/v8/local_window_proxy.cc
+@@ -250,7 +250,7 @@
+ // persona): for-in over navigator differed from stock Chrome's. They are unconditional
+ // again (stock order) and the Android persona deletes them from the prototype, which leaves
+ // the remaining properties in the order a build without them has.
+-void CamchromeRemoveDesktopOnlyNavigatorAttributes(v8::Isolate* isolate,
++[[maybe_unused]] void CamchromeRemoveDesktopOnlyNavigatorAttributes(v8::Isolate* isolate,
+                                                    v8::Local<v8::Context> context) {
+   v8::TryCatch try_catch(isolate);
+   v8::Local<v8::Value> ctor;
+@@ -358,11 +358,8 @@
+ 
+   InstallConditionalFeatures();
+ 
+-  if (ungoogled::PersonaActive() &&
+-      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
+-    CamchromeRemoveDesktopOnlyNavigatorAttributes(GetIsolate(),
+-                                                  script_state_->GetContext());
+-  }
++  // camchrome (1054): Google Chrome 159 for Android has navigator.keyboard, managed and
++  // windowControlsOverlay, in the same places as on desktop; they are no longer removed.
+ 
+   if (World().IsMainWorld()) {
+     probe::DidCreateMainWorldContext(GetFrame());
+--- a/third_party/blink/renderer/core/layout/layout_theme.cc
++++ b/third_party/blink/renderer/core/layout/layout_theme.cc
+@@ -432,6 +432,15 @@
+   return Color(255, 0, 0, 102);
+ }
+ 
++Color LayoutTheme::TapHighlightColor() const {
++  // camchrome (1054): Chrome for Android's rgba(51, 181, 229, 0.4).
++  if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    return Color::FromRGBA32(0x6633b5e5);
++  }
++  return kDefaultTapHighlightColor;
++}
++
+ Color LayoutTheme::PlatformActiveSelectionBackgroundColor(
+     mojom::blink::ColorScheme color_scheme) const {
+   return active_selection_background_color_;
+--- a/third_party/blink/renderer/core/layout/layout_theme.h
++++ b/third_party/blink/renderer/core/layout/layout_theme.h
+@@ -133,7 +133,8 @@
+   virtual Color FocusRingColor(mojom::blink::ColorScheme color_scheme) const;
+   void SetCustomFocusRingColor(const Color&);
+ 
+-  virtual Color TapHighlightColor() const { return kDefaultTapHighlightColor; }
++  // camchrome (1054): Android's under an Android persona.
++  virtual Color TapHighlightColor() const;
+ 
+   static Color PlatformDefaultCompositionBackgroundColor() {
+     return kDefaultCompositionBackgroundColor;
+--- a/third_party/blink/renderer/modules/hid/hid.cc
++++ b/third_party/blink/renderer/modules/hid/hid.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "third_party/blink/renderer/modules/hid/hid.h"
++#include "components/ungoogled/persona_profile.h"  // camchrome (1054)
+ 
+ #include <utility>
+ 
+@@ -322,6 +323,16 @@
+     return ScriptPromise<IDLSequence<HIDDevice>>();
+   }
+ 
++  // camchrome (1054): Chrome for Android resolves an empty list (no HID chooser).
++  if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    auto* empty = MakeGarbageCollected<ScriptPromiseResolver<IDLSequence<HIDDevice>>>(
++        script_state, exception_state.GetContext());
++    auto empty_promise = empty->Promise();
++    empty->Resolve(HeapVector<Member<HIDDevice>>());
++    return empty_promise;
++  }
++
+   auto* resolver = MakeGarbageCollected<HIDDeviceResolver>(
+       script_state, exception_state.GetContext());
+   auto promise = resolver->Promise();
+--- a/third_party/blink/renderer/modules/keyboard/keyboard_layout.cc
++++ b/third_party/blink/renderer/modules/keyboard/keyboard_layout.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "third_party/blink/renderer/modules/keyboard/keyboard_layout.h"
++#include "components/ungoogled/persona_profile.h"  // camchrome (1054)
+ 
+ #include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
+ #include "third_party/blink/public/platform/platform.h"
+@@ -75,6 +76,11 @@
+       // above. Numpad/Space/Intl entries would be an instant tell.)
+   };
+ 
++  // camchrome (1054): Google Chrome for Android has no hardware layout map: an empty map.
++  if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    canonical_layout.clear();
++  }
+   auto* property = MakeGarbageCollected<LayoutMapProperty>(
+       ExecutionContext::From(script_state));
+   property->Resolve(MakeGarbageCollected<KeyboardLayoutMap>(canonical_layout));
+--- a/third_party/blink/renderer/modules/managed_device/navigator_managed_data.cc
++++ b/third_party/blink/renderer/modules/managed_device/navigator_managed_data.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "third_party/blink/renderer/modules/managed_device/navigator_managed_data.h"
++#include "components/ungoogled/persona_profile.h"  // camchrome (1054)
+ 
+ #include "base/types/expected_macros.h"
+ #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
+@@ -157,6 +158,14 @@
+     return promise;
+   }
+ #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
++  // camchrome (1054): as Chrome for Android answers.
++  if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++    resolver->Reject(MakeGarbageCollected<DOMException>(
++        DOMExceptionCode::kNotSupportedError,
++        "Managed Configuration API is not supported on this platform."));
++    return promise;
++  }
+   GetManagedConfigurationService()->GetManagedConfiguration(
+       keys, BindOnce(&NavigatorManagedData::OnConfigurationReceived,
+                      WrapWeakPersistent(this), WrapPersistent(resolver)));
+--- a/third_party/blink/renderer/modules/permissions/permission_utils.cc
++++ b/third_party/blink/renderer/modules/permissions/permission_utils.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "third_party/blink/renderer/modules/permissions/permission_utils.h"
++#include "components/ungoogled/persona_profile.h"  // camchrome (1054)
+ 
+ #include <utility>
+ 
+@@ -428,6 +429,13 @@
+ 
+     case V8PermissionName::Enum::kKeyboardLock: {
+ #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
++      // camchrome (1054): as on Android.
++      if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++        exception_state.ThrowTypeError(
++            "The Keyboard Lock permission isn't available on this platform.");
++        return nullptr;
++      }
+       return CreatePermissionDescriptor(PermissionName::KEYBOARD_LOCK);
+ #else
+       exception_state.ThrowTypeError(
+@@ -438,6 +446,13 @@
+ 
+     case V8PermissionName::Enum::kPointerLock: {
+ #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
++      // camchrome (1054): as on Android.
++      if (ungoogled::PersonaActive() &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid) {
++        exception_state.ThrowTypeError(
++            "The Pointer Lock permission isn't available on this platform.");
++        return nullptr;
++      }
+       return CreatePermissionDescriptor(PermissionName::POINTER_LOCK);
+ #else
+       exception_state.ThrowTypeError(
+--- a/third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc
++++ b/third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc
+@@ -136,6 +136,27 @@
+     }
+   }
+ 
++  // camchrome (1054): an Android persona falls back to the phone's subsetted Noto Sans
++  // Symbols (math alphanumerics, arrows, dingbats; scripts/install-persona-fonts.sh names
++  // them "Android Noto Sans Symbols" and "...2"), not the host's DejaVu Math or full
++  // Noto Sans Symbols: MathML <mi>x</mi> measured 11.30 px against the phone's 6.64. Looked
++  // up as last resort, past the persona's font allowlist.
++  if (ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kAndroid &&
++      !IsEmojiPresentationEmoji(fallback_priority)) {
++    DEFINE_THREAD_SAFE_STATIC_LOCAL(const AtomicString, kAndroidSymbols,
++                                    ("Android Noto Sans Symbols"));
++    DEFINE_THREAD_SAFE_STATIC_LOCAL(const AtomicString, kAndroidSymbols2,
++                                    ("Android Noto Sans Symbols2"));
++    for (const AtomicString* family : {&kAndroidSymbols, &kAndroidSymbols2}) {
++      if (const SimpleFontData* symbols =
++              GetFontData(font_description, *family, AlternateFontName::kLastResort)) {
++        if (symbols->GlyphForCharacter(c)) {
++          return symbols;
++        }
++      }
++    }
++  }
++
+   gfx::FallbackFontData fallback_font;
+   if (!FontCache::GetFontForCharacter(
+           c,
+--- a/ui/gfx/font_fallback_linux.cc
++++ b/ui/gfx/font_fallback_linux.cc
+@@ -497,6 +497,18 @@
+       if (!IsValidFontFromPattern(pattern))
+         continue;
+ 
++      // camchrome (1054): Android's subsetted Noto Sans Symbols are an Android persona's
++      // fallback, which Blink asks for by name (font_cache_linux.cc); in automatic
++      // fallback they would draw characters for every persona (a Windows persona's
++      // regional-indicator letters).
++      FcChar8* cc_family = nullptr;
++      if (FcPatternGetString(pattern, FC_FAMILY, 0, &cc_family) == FcResultMatch &&
++          cc_family &&
++          std::string_view(reinterpret_cast<const char*>(cc_family))
++              .starts_with("Android Noto Sans Symbols")) {
++        continue;
++      }
++
+       // Make sure this font can tell us what characters it has glyphs for.
+       FcCharSet* char_set;
+       if (FcPatternGetCharSet(pattern, FC_CHARSET, 0, &char_set) !=
+--- a/components/ungoogled/persona_profile.cc
++++ b/components/ungoogled/persona_profile.cc
+@@ -1156,17 +1156,23 @@
+     // names, lang = Locale.toString() (underscore form), voiceURI = name, and
+     // the first voice is the default (speech_synthesis_impl.cc). camchrome (1042): the list
+     // of Chromium 159 on an Android 14 Pixel 7 (Google Play image, Google TTS, English UI),
+-    // 64 voices; an imported capture overrides it.
++    // 64 voices; an imported capture overrides it. camchrome (1054): Google Chrome 159's
++    // list on the same phone with the current Google TTS, 89 voices.
+     if (p.voices.empty() || p.voices.front().name.rfind("Microsoft", 0) == 0) {
+       p.voices = {
+-        {"Bulgarian Bulgaria", "Bulgarian Bulgaria", "bg_BG", true, true},
++        {"Assamese India", "Assamese India", "as_IN", true, true},
++        {"Bulgarian Bulgaria", "Bulgarian Bulgaria", "bg_BG", true, false},
+         {"Bangla Bangladesh", "Bangla Bangladesh", "bn_BD", true, false},
+         {"Bangla India", "Bangla India", "bn_IN", true, false},
++        {"Bodo India", "Bodo India", "brx_IN", true, false},
+         {"Bosnian Bosnia & Herzegovina", "Bosnian Bosnia & Herzegovina", "bs_BA_#Cyrl", true, false},
+         {"Bosnian Bosnia & Herzegovina", "Bosnian Bosnia & Herzegovina", "bs_BA_#Latn", true, false},
++        {"Catalan Spain", "Catalan Spain", "ca_ES", true, false},
+         {"Czech Czechia", "Czech Czechia", "cs_CZ", true, false},
++        {"Welsh United Kingdom", "Welsh United Kingdom", "cy_GB", true, false},
+         {"Danish Denmark", "Danish Denmark", "da_DK", true, false},
+         {"German Germany", "German Germany", "de_DE", true, false},
++        {"Dogri India", "Dogri India", "doi_IN", true, false},
+         {"Greek Greece", "Greek Greece", "el_GR", true, false},
+         {"English Australia", "English Australia", "en_AU", true, false},
+         {"English United Kingdom", "English United Kingdom", "en_GB", true, false},
+@@ -1181,33 +1187,49 @@
+         {"French Canada", "French Canada", "fr_CA", true, false},
+         {"French France", "French France", "fr_FR", true, false},
+         {"Gujarati India", "Gujarati India", "gu_IN", true, false},
++        {"Hebrew Israel", "Hebrew Israel", "iw_IL", true, false},
+         {"Hindi India", "Hindi India", "hi_IN", true, false},
+         {"Hindi India", "Hindi India", "hi_IN_#Latn", true, false},
++        {"Croatian Croatia", "Croatian Croatia", "hr_HR", true, false},
+         {"Hungarian Hungary", "Hungarian Hungary", "hu_HU", true, false},
+         {"Indonesian Indonesia", "Indonesian Indonesia", "in_ID", true, false},
++        {"Icelandic Iceland", "Icelandic Iceland", "is_IS", true, false},
+         {"Italian Italy", "Italian Italy", "it_IT", true, false},
+         {"Japanese Japan", "Japanese Japan", "ja_JP", true, false},
+         {"Javanese Indonesia", "Javanese Indonesia", "jv_ID", true, false},
+         {"Khmer Cambodia", "Khmer Cambodia", "km_KH", true, false},
+         {"Kannada India", "Kannada India", "kn_IN", true, false},
+         {"Korean South Korea", "Korean South Korea", "ko_KR", true, false},
++        {"Konkani India", "Konkani India", "kok_IN", true, false},
++        {"Kashmiri India", "Kashmiri India", "ks_IN_#Arab", true, false},
++        {"Kashmiri India", "Kashmiri India", "ks_IN_#Deva", true, false},
++        {"Lithuanian Lithuania", "Lithuanian Lithuania", "lt_LT", true, false},
+         {"Latvian Latvia", "Latvian Latvia", "lv_LV", true, false},
++        {"Maithili India", "Maithili India", "mai_IN", true, false},
+         {"Malayalam India", "Malayalam India", "ml_IN", true, false},
++        {"Manipuri India", "Manipuri India", "mni_IN_#Beng", true, false},
+         {"Marathi India", "Marathi India", "mr_IN", true, false},
+         {"Malay Malaysia", "Malay Malaysia", "ms_MY", true, false},
+         {"Norwegian Bokmål Norway", "Norwegian Bokmål Norway", "nb_NO", true, false},
+         {"Nepali Nepal", "Nepali Nepal", "ne_NP", true, false},
+         {"Dutch Belgium", "Dutch Belgium", "nl_BE", true, false},
+         {"Dutch Netherlands", "Dutch Netherlands", "nl_NL", true, false},
++        {"Odia India", "Odia India", "or_IN", true, false},
+         {"Punjabi India", "Punjabi India", "pa_IN_#Guru", true, false},
+         {"Polish Poland", "Polish Poland", "pl_PL", true, false},
+         {"Portuguese Brazil", "Portuguese Brazil", "pt_BR", true, false},
+         {"Portuguese Portugal", "Portuguese Portugal", "pt_PT", true, false},
+         {"Romanian Romania", "Romanian Romania", "ro_RO", true, false},
+         {"Russian Russia", "Russian Russia", "ru_RU", true, false},
++        {"Sanskrit India", "Sanskrit India", "sa_IN", true, false},
++        {"Santali India", "Santali India", "sat_IN_#Olck", true, false},
++        {"Sindhi India", "Sindhi India", "sd_IN_#Deva", true, false},
+         {"Sinhala Sri Lanka", "Sinhala Sri Lanka", "si_LK", true, false},
+         {"Slovak Slovakia", "Slovak Slovakia", "sk_SK", true, false},
++        {"Slovenian Slovenia", "Slovenian Slovenia", "sl_SI", true, false},
+         {"Albanian Albania", "Albanian Albania", "sq_AL", true, false},
++        {"Serbian Serbia", "Serbian Serbia", "sr_RS_#Cyrl", true, false},
++        {"Serbian Serbia", "Serbian Serbia", "sr_RS_#Latn", true, false},
+         {"Sundanese Indonesia", "Sundanese Indonesia", "su_ID_#Latn", true, false},
+         {"Swedish Sweden", "Swedish Sweden", "sv_SE", true, false},
+         {"Swahili Kenya", "Swahili Kenya", "sw_KE", true, false},
+@@ -1216,12 +1238,16 @@
+         {"Thai Thailand", "Thai Thailand", "th_TH", true, false},
+         {"Turkish Türkiye", "Turkish Türkiye", "tr_TR", true, false},
+         {"Ukrainian Ukraine", "Ukrainian Ukraine", "uk_UA", true, false},
++        {"Urdu India", "Urdu India", "ur_IN", true, false},
+         {"Urdu Pakistan", "Urdu Pakistan", "ur_PK", true, false},
+         {"Vietnamese Vietnam", "Vietnamese Vietnam", "vi_VN", true, false},
+         {"Cantonese Hong Kong", "Cantonese Hong Kong", "yue_HK_#Hant", true, false},
+         {"Chinese China", "Chinese China", "zh_CN_#Hans", true, false},
+         {"Chinese Hong Kong", "Chinese Hong Kong", "zh_HK_#Hans", true, false},
++        {"Chinese Macao", "Chinese Macao", "zh_MO_#Hans", true, false},
++        {"Chinese Singapore", "Chinese Singapore", "zh_SG_#Hans", true, false},
+         {"Chinese Hong Kong", "Chinese Hong Kong", "zh_HK_#Hant", true, false},
++        {"Chinese Macao", "Chinese Macao", "zh_MO_#Hant", true, false},
+         {"Chinese Taiwan", "Chinese Taiwan", "zh_TW_#Hant", true, false},
+       };
+     }
