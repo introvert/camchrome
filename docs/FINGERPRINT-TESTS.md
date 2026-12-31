@@ -116,6 +116,7 @@ review it gave PASS 37, XFAIL 8, SKIP 2, FAIL 0.
 | 1006 Linux persona | empty platformVersion, Mesa limits, viewport dims | — | Navigator identity, Render & GPU | **Gap locally**; audit covers it |
 | 1007 Windows persona | device id, ActiveText, UA sheet, HLSL, Bluetooth | — | Render & GPU, Capability surfaces | **Gap locally**; audit covers it |
 | 1008 Android surface | API surface, raster DPR, brand | ✓ `render_compare.py` (cam-android vs stock phone) | Capability surfaces, Screen & display | — |
+| 1055 host font leaks | font names, spelling, regional indicators, Android names without AOSP's files | ✓ `fonts-no-foreign-os-families`, `fonts-basic-any-case`, `windows-no-flag-ligature`, `android-handset-fonts` | Engine & OS oracles | Results depend on the host's fonts: run with and without the persona fonts |
 
 ## Persona validator sweep (2026-11-18)
 

@@ -264,7 +264,9 @@ async function webrtcProbe() {
 // Families that only one desktop OS ships. A persona must not show another OS's families,
 // whatever the host has installed (040's per-OS allowlists).
 const FOREIGN_FONTS = ['Segoe UI', 'Calibri', 'Helvetica Neue', 'Hiragino Sans', 'DejaVu Sans',
-                       'Liberation Sans', 'Cantarell', 'Ubuntu'];
+                       'Liberation Sans', 'Cantarell', 'Ubuntu',
+                       // 1055: names 040 used to pass to the host for every persona.
+                       'Sans', 'BlinkMacSystemFont', 'Roboto'];
 function fontFamilies(list) {
   const c = document.createElement('canvas').getContext('2d');
   const w = f => { c.font = `72px ${f}`; return c.measureText('mmmmmmmmmmlli10OOwW').width; };
@@ -455,6 +457,8 @@ async function collectMain(workerUrl) {
   })();
   o.mediaCaps = await mediaCapsProbe();
   o.fontFamilies = fontFamilies(FOREIGN_FONTS);
+  o.fontCase = fontFamilies(['Arial', 'arial', 'ARIAL', 'Helvetica', 'helvetica',
+                             'Times New Roman', 'times new roman']);
   o.apis = {eyeDropper: 'EyeDropper' in window, barcode: 'BarcodeDetector' in window,
             bluetooth: 'bluetooth' in navigator, wco: 'windowControlsOverlay' in navigator,
             managed: 'managed' in navigator, docPip: 'documentPictureInPicture' in window,
@@ -617,7 +621,7 @@ MOBILE_JS = r"""
   const w = f => { c.font = `72px ${f}`; return c.measureText('mmmmmmmmmmlli10OOwW').width; };
   const has = f => ['monospace', 'serif', 'sans-serif'].some(b => w(`"${f}", ${b}`) !== w(b));
   o.fonts = {};
-  for (const f of ['sans-serif-condensed', 'Droid Sans Mono', 'Segoe UI', 'Helvetica Neue',
+  for (const f of ['sans-serif-condensed', 'Arial', 'Droid Sans Mono', 'Segoe UI', 'Helvetica Neue',
                    'Calibri'])
     o.fonts[f] = has(f);
   window.__input = [];
@@ -1036,15 +1040,24 @@ def evaluate(a: dict, a_again: dict, b: dict, args, validator: tuple[int, str] |
 
     # --- fonts (040) ----------------------------------------------------------------
     foreign = {"windows": ["Helvetica Neue", "Hiragino Sans", "DejaVu Sans", "Liberation Sans",
-                           "Cantarell", "Ubuntu"],
+                           "Cantarell", "Ubuntu", "Sans", "BlinkMacSystemFont", "Roboto"],
                # Not Calibri: Linux's metric aliases map it to Carlito, so a real Linux shows it.
-               "linux": ["Segoe UI", "Helvetica Neue", "Hiragino Sans"],
-               "macos": ["Segoe UI", "DejaVu Sans", "Liberation Sans", "Cantarell", "Ubuntu"]}
+               "linux": ["Segoe UI", "Helvetica Neue", "Hiragino Sans", "BlinkMacSystemFont",
+                         "Roboto"],
+               "macos": ["Segoe UI", "DejaVu Sans", "Liberation Sans", "Cantarell", "Ubuntu",
+                         "Sans", "Roboto"]}
     if args.platform in foreign and not args.stock:
         fams = m.get("fontFamilies") or {}
         shown = [f for f in foreign[args.platform] if fams.get(f)]
         rep.add("fonts-no-foreign-os-families", "040", not shown,
                 f"{args.platform} persona shows {shown}" if shown else "")
+    # CSS family names are case-insensitive: every spelling is present, or none is (1055).
+    fc = m.get("fontCase") or {}
+    by_name = {}
+    for name, present in fc.items():
+        by_name.setdefault(name.lower(), set()).add(present)
+    rep.add("fonts-basic-any-case", "1055", fc and all(len(v) == 1 for v in by_name.values()),
+            fc, skip=not fc)
 
     # --- devices ------------------------------------------------------------------
     # A Linux persona reports getVoices() == [] by design (Chrome on Linux without
@@ -1233,8 +1246,8 @@ def evaluate(a: dict, a_again: dict, b: dict, args, validator: tuple[int, str] |
         rep.add("android-no-meta-zoomed-to-fit", "1001",
                 nvp.get("inner") == 980 and (nvp.get("scale") or 1) < 1, nvp)
         f = mob.get("fonts") or {}
-        rep.add("android-handset-fonts", "040 992",
-                f.get("sans-serif-condensed") and not f.get("Segoe UI")
+        rep.add("android-handset-fonts", "040 992 1055",
+                f.get("sans-serif-condensed") and f.get("Arial") and not f.get("Segoe UI")
                 and not f.get("Helvetica Neue") and not f.get("Calibri"), f)
     else:
         rep.add("desktop-mouse-stays-mouse", "992",

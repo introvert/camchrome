@@ -1,6 +1,6 @@
 # Build status per platform
 
-Test counts as of 2026-12-19 (104 patches; the series has 128 since .5, whose results are in
+Test counts as of 2026-12-19 (104 patches; the series had 128 in .5, whose results are in
 `CHANGELOG.md`). Chromium `159.0.8154.112` (ungoogled-chromium tag `159.0.8154.112-1`, Windows
 overlay `159.0.8154.112-1.1`).
 

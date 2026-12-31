@@ -22,7 +22,7 @@ parts instead.
 
 Vendored from Clearcote commit `ac40bdcaeba73d71984c83656a899246a25cb5ba`. `patches/` started as
 a byte-for-byte copy of its `patches/` directory; every patch has since been rebased (now on
-159) and patches were added (987–1054), so 128 patches are in `patches/series` now.
+159) and patches were added (987–1055), so 129 patches are in `patches/series` now.
 
 ## Upstream versions (checked 2026-12-31)
 
@@ -127,20 +127,11 @@ every release; the changelog's "Still open" sections are the detail behind it.
 
 **Can be fixed in this repo**
 
-2. **Fonts on hosts that alias or lack the persona fonts.** Reproduced with the .5 x64 build on a
-   second Ubuntu 24.04 host without the persona fonts; `fingerprint_selftest.py` fails there on:
-   - `fonts-no-foreign-os-families`: Windows and Linux personas show Helvetica Neue. The cause is
-     a host fontconfig rule that aliases the name to an installed font
-     (`/etc/fonts/conf.d/56-prefer-inter.conf` there). With a `FONTCONFIG_FILE` that leaves the
-     host's rules out, the check passes for both. `install-persona-fonts.sh --dir` does not
-     help as written: its `fonts.conf` includes `/etc/fonts/fonts.conf`, aliases and all. The
-     engine should refuse a family the persona does not have before fontconfig resolves it.
-   - `windows-no-flag-ligature`: depends on which font the fallback picks. It failed with the
-     host's fonts (1.41) and with the desktop clones added (1.63), and passed with the host's
-     fonts under the alias-free config.
-   - `android-handset-fonts`: `sans-serif-condensed` and Droid Sans Mono are missing until
-     `install-persona-fonts.sh` has fetched Android's fonts. Not re-tested with them there (the
-     host could not reach android.googlesource.com).
+2. **Build and release .6 with 1055** (persona fonts on hosts that alias or lack them; CHANGELOG
+   .6). It compiles but no browser has been linked with it. Build x64, then run
+   `fingerprint_selftest.py` for every persona on a host with the persona fonts and on one
+   without, and `docs/RELEASING.md` step 4. Desktop personas still need
+   `install-persona-fonts.sh`: without its clones, Calibri, Segoe UI and others are absent.
 3. **CDP locale override is refused.** `Emulation.setLocaleOverride` answers "Another locale
    override is already in effect" in every camchrome, with or without a persona; stock 159
    accepts it. 092 claims the override for itself. Playwright's `locale` option still works
