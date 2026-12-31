@@ -36,14 +36,15 @@ the matching Chrome for Testing binary.
 
 | Source | Pinned | Newest on 2026-11-18 | Watch for | How |
 |---|---|---|---|---|
-| [ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium) | `159.0.8154.112-1` | `159.0.8154.112-1` (checked 2026-12-18) | A new tag. It pins the Chromium tarball for Linux and Windows, so every security release arrives through it. | Tags; `tools/upstream_watch.py` |
+| [ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium) | `159.0.8154.112-1` | `159.0.8154.112-1` (checked 2026-12-31) | A new tag. It pins the Chromium tarball for Linux and Windows, so every security release arrives through it. | Tags; `tools/upstream_watch.py` |
 | [ungoogled-chromium-windows](https://github.com/ungoogled-software/ungoogled-chromium-windows) | `159.0.8154.112-1.1` | same | Tag matching the base; changes to the Windows-host tooling patches that `01-apply-patches.sh` skips on Linux. | Tags |
-| [ungoogled-chromium-macos](https://github.com/ungoogled-software/ungoogled-chromium-macos) | `159.0.8154.107-1.1` | same (no .112 tag yet) | Tag matching the base; new build prerequisites (157 added rustc-dev and Crubit). | Tags |
+| [ungoogled-chromium-macos](https://github.com/ungoogled-software/ungoogled-chromium-macos) | `159.0.8154.112-1.1` | same (checked 2026-12-31) | Tag matching the base; new build prerequisites (157 added rustc-dev and Crubit). | Tags |
 | Chromium tarball (`commondatastorage.googleapis.com/chromium-browser-official`) | `159.0.8154.112-lite` | — | Follows the ungoogled tag; nothing to do separately. | — |
-| [Clearcote](https://github.com/clearcotelabs/clearcote-browser) `patches/` | `ac40bdc` | `c364b78`: 11 commits since the pin, **none in `patches/`** (last patch change 2026-10-28; their tree is still Chromium 151) | Any commit touching `patches/`. Their engine features since r51 (persona service) are in the licensed build only, so expect few public patch changes. Their SDK READMEs still announce engine switches (`--fingerprint-noise-per-profile` r60, flat-area noise, WebGL read margin r57, persona colour scheme, persona off the command line), which are useful as a feature list. | `git log ac40bdc..HEAD -- patches` |
+| [Clearcote](https://github.com/clearcotelabs/clearcote-browser) `patches/` | `ac40bdc` | `f6e3be2` (2026-12-31): 124 commits since the pin, 3 touch `patches/` (their tree is now Chromium 159.0.8154.112) | Any commit touching `patches/`. **Reviewed 2026-12-31:** mostly the 151 → 159 rebase, which camchrome did itself. Worth taking: 092's `SetEmbedderLanguage` (NOTES.md "What's next" 3). 060's new guard for canvas text in a frame-less document is not needed: `measureText` there returns 0 and does not crash on .5. 901 (Windows SDK) matters only for a Windows build. Their SDK READMEs also announce engine switches (persona off the command line, noise per profile, persona colour scheme) that are in the licensed build only. | `git log ac40bdc..HEAD -- patches` |
 
-**Google Chrome stable** is 159.0.8154.112 on Linux and 160.0.8195.45 on Windows and macOS
-(2026-12-18); the engine is 159.0.8154.112. A claimed major one behind stable is common and not a
+**Google Chrome stable** is 159.0.8154.112 on Linux (2026-12-31). The version API lists 160.0.8195.45
+for Windows and macOS, but that is the early-stable rollout to a small share of users (it began
+2026-12-09); the broad release is reported for 2027-01-05. The engine is 159.0.8154.112. A claimed major one behind stable is common and not a
 tell by itself, but the gap widens every release: rebase as soon as ungoogled-chromium tags 160. Sources:
 [Chrome Releases blog](https://chromereleases.googleblog.com/) (security fixes per release,
 read it for each stable update) and the version history API

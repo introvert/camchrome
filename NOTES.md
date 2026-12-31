@@ -1,6 +1,7 @@
 # Handoff notes
 
-Background and open work for whoever picks this up. As of 2026-11-17.
+Background and open work for whoever picks this up. "What's next" and "Upstream versions" are as of
+2026-12-31; the build and rebase notes below them describe the 157 work of 2026-11-17.
 
 ## Why this repo exists
 
@@ -20,17 +21,20 @@ parts instead.
 | [pocchian/fingerprint-chromium-arm-mac](https://github.com/pocchian/fingerprint-chromium-arm-mac) | — | — | — | macOS arm64 fork; not inspected. |
 
 Vendored from Clearcote commit `ac40bdcaeba73d71984c83656a899246a25cb5ba`. `patches/` started as
-a byte-for-byte copy of its `patches/` directory; every patch has since been rebased to 157 and
-patches were added (987–999), so 76 patches are in `patches/series` now.
+a byte-for-byte copy of its `patches/` directory; every patch has since been rebased (now on
+159) and patches were added (987–1054), so 128 patches are in `patches/series` now.
 
-## Upstream versions (checked 2026-12-16)
+## Upstream versions (checked 2026-12-31)
 
-- Google Chrome stable (2026-12-18): 159.0.8154.112 (Linux), 160.0.8195.45 (Windows, macOS), 160.0.8195.60 (Android).
+- Google Chrome stable: 159.0.8154.112 on Linux. The version API also lists 160.0.8195.45 (Windows,
+  macOS) and 160.0.8195.60 (Android), which is the early-stable rollout; the broad 160 release is
+  reported for 2027-01-05.
 - ungoogled-chromium: `159.0.8154.112-1`, which `UPSTREAM` pins. The series was rebased onto it
   (see CHANGELOG "159.0.8154.112-camchrome.1"); 965 and 1027 are dropped because V8 159 computes
   `Math.tanh` with the bundled llvm-libc on every OS.
-- ungoogled-chromium-windows `159.0.8154.112-1.1` and -macos `159.0.8154.107-1.1` (its newest), both pinned.
-- Edge stable: 159.0.4402.72 (edgeupdates.microsoft.com, 2026-12-18), in 995's table.
+- ungoogled-chromium-windows `159.0.8154.112-1.1` and -macos
+  `159.0.8154.112-1.1`, both pinned.
+- Edge stable: 159.0.4402.72 (edgeupdates.microsoft.com, 2026-12-18; not re-checked), in 995's table.
 - `tools/upstream_watch.py --no-reference` prints all of this (docs/UPSTREAM-SOURCES.md
   section 0).
 
@@ -61,7 +65,9 @@ a non-interactive build (it asks Xcode to install command line tools), so
 `scripts/02-build.sh` prepends a Homebrew Python as `python3`. The same PATH is required when
 re-running ninja by hand.
 
-## What has been verified
+## What has been verified (157)
+
+For 158 and 159 see `CHANGELOG.md` and `docs/BUILD-STATUS.md`.
 
 - `00-fetch-source.sh` fetches and unpacks the Chromium 157 lite tarball plus the overlay's
   LLVM/node/Rust/rustc-dev/Crubit resources and sets up the rust/llvm/go symlink layout.
@@ -105,30 +111,71 @@ The series applied almost entirely. The changes needed:
   `base/version_info/version_info.h`; the include is added.
 - `987–989` applied unchanged.
 
-## Open work, in order
+## What's next, in order
 
-1. macOS: rebuild on 158 when ungoogled-chromium-macos tags 158; Windows: not started. A
-   Windows persona on a Linux host keeps four text-rendering tells (FreeType scaler and
-   anti-aliasing, Noto emoji flags, localized Windows CJK names); fixing them needs Windows
-   fonts on the host or a Windows host.
-2. Cross-OS personas: `cpu-arch-nan-*` cannot be patched (the persona's CPU arch must match
-   the host's). Text-scaler/hyphenation/rare-font checks follow the host font stack. A
-   Windows persona on a Mac needs Clearcote's font bundles, not vendored here.
-3. Chrome-branding checks (`widevine-vs-chrome-branding`, `google-voices-…`,
-   `builtin-ai-…`, `licensed-codecs-…`): an ungoogled build has no Google services. Claim
-   the Chromium brand (as now) or fill Widevine in at runtime; built-in AI has no fix.
-4. Stock Playwright/Puppeteer still fails driver-side checks (`sourceurl-leak`,
-   `exposed-binding-leaks`, `main-world-execution`, …). Use
-   [patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright) or
-   [rebrowser-patches](https://github.com/rebrowser/rebrowser-patches); the engine cannot fix
-   a driver that injects itself into the page. The included audit harness uses raw CDP and
-   adds nothing to the page.
-5. Windows cross-build: `config/args.win.gn` needs Clearcote's xwin setup; not ported here.
-6. CI: `.github/workflows/build.yml` checks the repo, runs the self-test harness and
-   compile-checks the series for linux-x64/arm64 and mac-arm64/x64. Full builds need larger
-   or self-hosted runners (see README).
-7. ShardBrowser gaps, in priority order, are in `docs/SHARDBROWSER-COMPARISON.md`; QUIC over
-   SOCKS5 UDP is the first.
+Reviewed 2026-12-31 at `159.0.8154.112-camchrome.5` (main `201180c`). Update this list with
+every release; the changelog's "Still open" sections are the detail behind it.
+
+**Waiting on upstream**
+
+1. **Chromium 160.** Windows and macOS have been getting 160 as an early-stable rollout since
+   2026-12-09; the broad release is reported for 2027-01-05, and Linux stable is still
+   159.0.8154.112. ungoogled-chromium has no 160 tag yet (checked 2026-12-31). When it tags:
+   rebase (README "Rebasing the patches"), add the Edge 160 row to 995, then build and run
+   `docs/RELEASING.md`. 159.0.8154.112 already has the critical fix of 2026-12-17
+   (CVE-2026-155242), so there is no security reason to move sooner.
+
+**Can be fixed in this repo**
+
+2. **Fonts on hosts that alias or lack the persona fonts.** Reproduced with the .5 x64 build on a
+   second Ubuntu 24.04 host without the persona fonts; `fingerprint_selftest.py` fails there on:
+   - `fonts-no-foreign-os-families`: Windows and Linux personas show Helvetica Neue. The cause is
+     a host fontconfig rule that aliases the name to an installed font
+     (`/etc/fonts/conf.d/56-prefer-inter.conf` there). With a `FONTCONFIG_FILE` that leaves the
+     host's rules out, the check passes for both. `install-persona-fonts.sh --dir` does not
+     help as written: its `fonts.conf` includes `/etc/fonts/fonts.conf`, aliases and all. The
+     engine should refuse a family the persona does not have before fontconfig resolves it.
+   - `windows-no-flag-ligature`: depends on which font the fallback picks. It failed with the
+     host's fonts (1.41) and with the desktop clones added (1.63), and passed with the host's
+     fonts under the alias-free config.
+   - `android-handset-fonts`: `sans-serif-condensed` and Droid Sans Mono are missing until
+     `install-persona-fonts.sh` has fetched Android's fonts. Not re-tested with them there (the
+     host could not reach android.googlesource.com).
+3. **CDP locale override is refused.** `Emulation.setLocaleOverride` answers "Another locale
+   override is already in effect" in every camchrome, with or without a persona; stock 159
+   accepts it. 092 claims the override for itself. Playwright's `locale` option still works
+   (page and worker checked), so this only affects raw CDP clients. Clearcote's current 092 sets
+   the locale through a new `LocaleController::SetEmbedderLanguage` instead, which leaves the
+   override free; port it and add a self-test.
+4. **`upstream-watch` fails every Monday** and will keep doing so: it compares with
+   `CLEARCOTE_COMMIT`, which records what was vendored, not what was last reviewed. Give it a
+   separate "reviewed up to" key, so that red means something new (section 1 of
+   `docs/UPSTREAM-SOURCES.md` has the 2026-12-31 review).
+5. **Open differences from Google Chrome** (CHANGELOG .4 and .5): `x-browser-*` headers to Google,
+   HEVC and Widevine on the Android persona, Android `innerHeight` (772 vs 782), desktop-site
+   mode, macOS cursive and system fonts; fingerprint.com `tampering` for the Android and
+   Windows personas; browserscan's OS check on a later page of an Android session.
+
+**Needs a machine, a device or an answer from outside**
+
+6. **Issue #28:** waiting for the reporter to re-run their check on .4 or later. Ask for .5, which
+   has the Android API changes (1054).
+7. **macOS:** the last build is 157. The overlay now has a tag for the 159 base (pinned
+   2026-12-31), but the series has never been applied to that tree. Needs a Mac with Xcode 26;
+   the scrollbar style of a desktop persona on a Mac host (999) has to be checked there too.
+8. **Linux arm64** is released but has never been run on arm64 hardware. Run
+   `tools/release_check.py` on one before relying on it.
+9. **Profile library** (`profiles/library/`) is empty: it needs captures from real devices
+   (`profiles/README.md`).
+10. **Windows build:** not started; `config/args.win.gn` needs Clearcote's xwin setup.
+
+**Limits that are not planned work**
+
+- Stock Playwright/Puppeteer leave driver-side traces the engine cannot fix; see README "Driving
+  camchrome with Playwright or patchright".
+- An ungoogled build has no Google services (built-in AI, Google network voices).
+- A NaN that WebAssembly writes to its own memory keeps the host CPU's sign (1028).
+- A visual flow editor, a fleet runner and a GUI launcher: `docs/SHARDBROWSER-COMPARISON.md`.
 
 ## Committing the Chromium source
 
