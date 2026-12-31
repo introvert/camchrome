@@ -12,7 +12,8 @@
 - Build on Linux: `ARGS_FILE=config/args.linux.gn scripts/docker-linux-build.sh x64`. The Docker
   volume keeps the patched tree; `01-apply-patches.sh` is skipped when `.camchrome-patched`
   exists, so patches added later must be applied to the tree by hand before rebuilding.
-- Patch numbering, persona design and open work: `patches/README.md`, `NOTES.md`, `COVERAGE.md`.
+- Patch numbering and persona design: `patches/README.md`, `COVERAGE.md`. The prioritized list of
+  open work is `NOTES.md` "What's next"; update it with every release.
 - Never call `ungoogled::PersonaActive()`, `CurrentPersona()` or `GetPersonaPlatform()` from code
   that runs in every process at startup (e.g. `ChromeMainDelegate::BasicStartupComplete`) without
   first checking for the browser process (`!HasSwitch(switches::kProcessType)`). They cache in a

@@ -12,12 +12,12 @@ This repo holds patches, build configuration and scripts. The Chromium source it
 | Piece | Version | State |
 |---|---|---|
 | ungoogled-chromium base (Linux, Windows) | Chromium `159.0.8154.112` | pinned in `UPSTREAM` to the `159.0.8154.112-1` tag (Windows overlay `159.0.8154.112-1.1`); every patch in `patches/series` applies to it in order |
-| ungoogled-chromium-macos overlay | `159.0.8154.107-1.1` | pinned (no .112 tag yet); the series is not yet checked against the macOS tree, which needs a Mac. The last macOS build is 157 |
+| ungoogled-chromium-macos overlay | `159.0.8154.112-1.1` | pinned; the series is not yet checked against the macOS tree, which needs a Mac. The last macOS build is 157 |
 | Fingerprint patches (`patches/`) | 128 patches (965, 1027 and 1043 dropped on 159; 1029-1054 added) | Linux x64 and arm64 built on 159.0.8154.112 (official ThinLTO+PGO; arm64 cross-compiled); on Linux x64 every local self-test passes for Linux, Windows, macOS and Android personas (fingerprint 72/76/72/86 for Linux/Windows/macOS/Android, UA 15, network 21) and the Clearcote audit was run (see below). macOS arm64 was built and audited on 157 |
 | Clearcote stealth audit | 381 checks | 159.0.8154.112 Linux x64, no GPU (`tools/persona_display.py`, persona fonts installed): **Windows 255/255, Android 212/212 and macOS 240/240 with no finding**; **Linux 234/235** with one finding (empty platformVersion), which Chromium leaves empty on Linux by design (`GetPlatformVersion()`), so every real Chrome on Linux shows it |
 
 The current release is Chromium `159.0.8154.112` for Linux x64 and arm64, the version of Google Chrome
-stable on Linux (Windows and macOS stable are on 160). The base is the ungoogled-chromium
+stable on Linux (160 is in early-stable rollout on Windows and macOS). The base is the ungoogled-chromium
 `159.0.8154.112-1` tag. The
 last macOS build is `v157.0.8103.78-camchrome.2`; the 156 macOS build is preserved at tag
 `v156-audit100`. Windows is not ported.
@@ -192,8 +192,11 @@ How to look like a real browser on such a host:
    persona shows Segoe UI, Calibri, Consolas and no DejaVu/Liberation; an Android persona shows
    Roboto and Android's `fonts.xml` aliases; a macOS persona Helvetica Neue, Menlo and Hiragino.
    A Windows persona joins the largest crowd; a Linux persona matches the host exactly.
-4. **Match timezone, language and location to the proxy exit**: `--timezone`, `--lang`,
-   `--accept-lang`, `--fingerprint-location`. A server's own IP is a datacenter IP and its
+4. **Match timezone, language and location to the proxy exit**: `--timezone`,
+   `--accept-lang`, `--fingerprint-location`. On Linux `--lang` alone changes nothing a page
+   sees (as in stock Chrome): `--accept-lang=de-DE,de` sets `navigator.languages`, `Intl` and the
+   `Accept-Language` header, and the environment variable `LANGUAGE=de_DE` also puts the browser's
+   own texts (form validation messages) in German. A server's own IP is a datacenter IP and its
    clock is usually UTC: pixelscan reports "Timezone spoofed, Proxy detected" for stock Chrome
    there too. Use a residential proxy (`--proxy-server=socks5://… --socks5-udp`).
 5. **Install the persona fonts** for Windows, macOS and Android personas:
@@ -425,7 +428,7 @@ limit): set `linux_runner` / `mac_runner`, or the repository variables
 
 ## More
 
-`NOTES.md` has the background, the patch repos compared, what has been verified, and the open work.
+`NOTES.md` has the background, the patch repos compared, what has been verified, and what's next.
 
 `docs/SHARDBROWSER-COMPARISON.md` compares the patch set with ShardBrowser's advertised
 capabilities (QUIC/WebRTC over SOCKS5, mobile personas, input, automation) and lists the gaps.

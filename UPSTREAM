@@ -4,7 +4,7 @@
 UG_TAG=159.0.8154.112-1
 # Platform overlays.
 UGW_TAG=159.0.8154.112-1.1
-UGM_TAG=159.0.8154.107-1.1
+UGM_TAG=159.0.8154.112-1.1
 
 # Fingerprint patch set vendored into patches/, from clearcotelabs/clearcote-browser
 # (BSD-3-Clause). Written against Chromium 151.0.7922.108; rebased to 157.0.8103.78

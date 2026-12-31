@@ -1,13 +1,14 @@
 # Build status per platform
 
-As of 2026-12-19, Chromium `159.0.8154.112` (ungoogled-chromium tag `159.0.8154.112-1`, Windows
-overlay `159.0.8154.112-1.1`), 104 patches.
+Test counts as of 2026-12-19 (104 patches; the series has 128 since .5, whose results are in
+`CHANGELOG.md`). Chromium `159.0.8154.112` (ungoogled-chromium tag `159.0.8154.112-1`, Windows
+overlay `159.0.8154.112-1.1`).
 
 | Target | Patches apply | `gn gen` | Full build links | Local tests | Clearcote audit | Where verified |
 |---|---|---|---|---|---|---|
 | linux-x64 | ✅ 104/104 | ✅ | ✅ official ThinLTO+PGO | fingerprint 68/72/68/72 (Linux, Windows, macOS, Android persona), stock Chrome for Testing 159 48/48, UA 12/12, network 15/15; TLS and HTTP/2 identical to stock 159 (`tls_compare.py`) | persona fonts installed: Windows 255/255, macOS 240/240 and Android 212/212 with no finding; Linux 234/235 with the one finding stock Chrome also gets (empty platformVersion) | Ubuntu 24.04 container on a 64-core x64 server, no GPU, Xvfb + openbox via `tools/persona_display.py` |
 | linux-arm64 | ✅ 104/104 | ✅ | ✅ official ThinLTO (no PGO), cross-compiled from x64 | not run (same source as x64; x64 results apply) | not run | same server |
-| mac-arm64 | 157 only | — | 157 ✅ | — | 157: 100/100 | 159 needs a Mac (macOS overlay 159.0.8154.107-1.1) |
+| mac-arm64 | 157 only | — | 157 ✅ | — | 157: 100/100 | 159 needs a Mac (macOS overlay 159.0.8154.112-1.1) |
 | mac-x64 | 157 only | — | — | — | — | — |
 | windows-x64 | not ported | — | — | — | — | needs Clearcote's xwin setup |
 
