@@ -1,0 +1,164 @@
+camchrome: persona fonts on a host with its own fontconfig rules, or without the persona fonts.
+
+Measured with 159.0.8154.112-camchrome.5 on an Ubuntu 24.04 host that has neither the clone fonts
+nor Android's (scripts/install-persona-fonts.sh), and whose fontconfig aliases UI fonts to Inter:
+
+  * Windows, macOS and Linux personas passed "Helvetica Neue", "Sans", "BlinkMacSystemFont" and
+    "Roboto" to the host as "basic" families (040), so a host alias, fontconfig's own generic, or
+    the Roboto that install-persona-fonts.sh installs for Android personas showed the name to the
+    page. They are now absent unless the persona OS has them: Helvetica Neue on macOS (its list,
+    through the clone), Sans on Linux, BlinkMacSystemFont on macOS (it is system-ui there).
+  * The basic families were compared case-sensitively: under a Linux persona "arial",
+    "helvetica" and "times new roman" were absent while "Arial" was present. Stock answers to
+    any case, and lowercase is what many style sheets use.
+  * Windows persona: a lone regional indicator drew in the host's text font (FreeSans, 88.5 px)
+    and a pair in Noto Color Emoji (249.5 px, two letters), so the pair was 1.41 times its two
+    letters. Windows draws both in Segoe UI Emoji. Both now use the emoji font by name.
+  * Android persona: without AOSP's files every one of fonts.xml's 34 names was absent, Arial and
+    sans-serif-condensed included. They now render through the host's desktop fonts. The widths
+    match a phone's only with AOSP's files installed.
+
+Tests: tools/fingerprint_selftest.py fonts-no-foreign-os-families, fonts-basic-any-case,
+windows-no-flag-ligature, android-handset-fonts.
+
+--- a/third_party/blink/renderer/platform/fonts/font_cache.cc
++++ b/third_party/blink/renderer/platform/fonts/font_cache.cc
+@@ -412,9 +412,6 @@
+     "Courier New",
+     "Courier",
+     "Helvetica",
+-    "Helvetica Neue",
+-    "Roboto",
+-    "Sans",
+     "Times New Roman",
+     "Times",
+ 
+@@ -425,12 +422,27 @@
+     "sans-serif",
+     "serif",
+     "math",
+-
+-    // 系统字体别名
+-    "BlinkMacSystemFont"
+   };
+ 
+-  return basic_fonts.count(font_family) > 0;
++  // camchrome (1055): CSS family names are case-insensitive. Compared exactly, "arial" was
++  // absent under a Linux persona while "Arial" was present.
++  for (const std::string& basic : basic_fonts) {
++    if (base::EqualsCaseInsensitiveASCII(basic, font_family))
++      return true;
++  }
++  return false;
++}
++
++// camchrome (1055): names 040 passed to the host for every persona. Only one persona OS answers
++// to each, and what the host answers is its own fontconfig's business (an alias from Helvetica
++// Neue to Inter showed the name to a Windows persona's pages). "Sans" is fontconfig's own
++// generic, so only a Linux persona has it; BlinkMacSystemFont is macOS's system-ui, and
++// GetFontPlatformData() resolves it for a macOS persona. Helvetica Neue is on the macOS list,
++// and Roboto is on no desktop list.
++static bool IsHostGenericForPersona(const std::string& font_family,
++                                    const std::string& persona_platform) {
++  return persona_platform == "linux" &&
++         base::EqualsCaseInsensitiveASCII(font_family, "Sans");
+ }
+ 
+ // clearcote: case-insensitive membership test against a canonical font list (CSS font
+@@ -488,6 +500,18 @@
+   return nullptr;
+ }
+ 
++// camchrome (1055): what an Android face renders through when AOSP's files are not installed:
++// the usual desktop names, which fontconfig resolves on practically every host. Widths are then
++// not the phone's, but a name the phone has is present; before, all 34 were absent.
++static const char* HostFamilyForAndroidFace(const AndroidFace& face) {
++  const std::string_view family(face.family);
++  if (family == "Noto Serif")
++    return "Times New Roman";
++  if (family == "Droid Sans Mono" || family == "Cutive Mono")
++    return "Courier New";
++  return "Arial";
++}
++
+ static bool FontInListCaseInsensitive(const std::vector<std::string>& list,
+                                       const std::string& family) {
+   for (const std::string& f : list) {
+@@ -822,6 +846,14 @@
+     if (!persona_fonts.empty())
+       platform_fonts = persona_fonts;
+ 
++#if !BUILDFLAG(IS_MAC)
++    // camchrome (1055): Chrome on macOS treats BlinkMacSystemFont as system-ui.
++    if (spoofed_platform == "macos" &&
++        base::EqualsCaseInsensitiveASCII(requested_family, "BlinkMacSystemFont")) {
++      return SystemFontPlatformData(font_description);
++    }
++#endif
++
+     if (spoofed_platform != current_os) {
+       // camchrome (1052): an Android persona on Linux draws fonts.xml's faces (AndroidFaceFor).
+       if (spoofed_platform == "android" && std::string_view(current_os) == "linux" &&
+@@ -833,8 +865,26 @@
+           if (face->condensed)
+             android_description.SetStretch(kCondensedWidthValue);
+           FontFaceCreationParams android_params(AtomicString(face->family));
++          if (const FontPlatformData* android_data =
++                  font_platform_data_cache_.GetOrCreateFontPlatformData(
++                      this, android_description, android_params, alternate_font_name)) {
++            return android_data;
++          }
++          // camchrome (1055): AOSP's file is not installed (install-persona-fonts.sh).
++          // A condensed face takes a condensed clone if there is one.
++          if (face->condensed) {
++            for (const char* narrow : {"Liberation Sans Narrow", "DejaVu Sans Condensed"}) {
++              FontFaceCreationParams narrow_params{AtomicString(narrow)};
++              if (const FontPlatformData* narrow_data =
++                      font_platform_data_cache_.GetOrCreateFontPlatformData(
++                          this, android_description, narrow_params, alternate_font_name)) {
++                return narrow_data;
++              }
++            }
++          }
++          FontFaceCreationParams host_params{AtomicString(HostFamilyForAndroidFace(*face))};
+           return font_platform_data_cache_.GetOrCreateFontPlatformData(
+-              this, android_description, android_params, alternate_font_name);
++              this, android_description, host_params, alternate_font_name);
+         }
+       }
+       // Cross-OS persona: this host physically lacks the persona OS's fonts, so a requested
+@@ -873,7 +923,8 @@
+       // Same-OS persona: basic fonts pass through; everything else must be in the canonical
+       // platform set or it is reported absent, so the host's real (possibly unusual) font
+       // list never leaks.
+-      if (IsBasicFont(requested_family)) {
++      if (IsBasicFont(requested_family) ||
++          IsHostGenericForPersona(requested_family, spoofed_platform)) {
+         return font_platform_data_cache_.GetOrCreateFontPlatformData(
+             this, font_description, creation_params, alternate_font_name);
+       }
+--- a/third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc
++++ b/third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc
+@@ -100,6 +100,22 @@
+     UChar32 c,
+     const SimpleFontData*,
+     FontFallbackPriority fallback_priority) {
++  // camchrome (1055): Windows draws regional indicators, alone or in pairs, as the letters of
++  // Segoe UI Emoji. Here a pair took the emoji font's letters (1016) but a single one, which is
++  // text by default, took whatever text font the host has for it (FreeSans, FreeSerif), so a pair
++  // was not as wide as its two letters. Both now come from the emoji font, asked for by name.
++  if (c >= 0x1F1E6 && c <= 0x1F1FF &&
++      ungoogled::GetPersonaPlatform() == ungoogled::PersonaPlatform::kWindows) {
++    DEFINE_THREAD_SAFE_STATIC_LOCAL(const AtomicString, kPersonaEmoji,
++                                    ("Noto Color Emoji"));
++    if (const SimpleFontData* emoji =
++            GetFontData(font_description, kPersonaEmoji, AlternateFontName::kLastResort)) {
++      if (emoji->GlyphForCharacter(c)) {
++        return emoji;
++      }
++    }
++  }
++
+   if (IsEmojiPresentationEmoji(fallback_priority)) {
+     // FIXME crbug.com/591346: We're overriding the fallback character here
+     // with the FAMILY emoji in the hope to find a suitable emoji font.

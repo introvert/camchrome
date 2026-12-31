@@ -4,6 +4,36 @@ One entry per release, newest first. Each entry says what was fixed and how the 
 was checked against the one before it (docs/RELEASING.md). The GitHub release notes are
 made from the entry. Numbers in parentheses are patch numbers (`patches/series`).
 
+## 159.0.8154.112-camchrome.6 (unreleased)
+
+ungoogled-chromium 159.0.8154.112-1 (unchanged base). **Not built or run yet:** the patched files
+compile; the full build and the checks below are still to do.
+
+### Fixed
+Persona fonts on a host with its own fontconfig rules or without the persona fonts, found by
+running .5 on a second Ubuntu 24.04 host.
+
+- **1055 (new):**
+  - **Host font names showing through:** Windows and Linux personas answered to Helvetica Neue and
+    BlinkMacSystemFont, and Windows and macOS personas to Sans, whenever the host's fontconfig
+    resolves them; Roboto would show the same way once the Android persona fonts are installed.
+    Each is now absent unless the persona's OS has it.
+  - **Lowercase names:** a Linux persona had no `arial`, `helvetica` or `times new roman`, only the
+    capitalised spellings; a Windows persona had no `helvetica`. Stock Chrome answers to any case.
+  - **Flag letters on Windows:** a regional-indicator pair was 1.41 times as wide as its two
+    letters, because a single letter came from a host text font and the pair from the emoji font.
+    No flag was drawn. Both now come from the emoji font, as on Windows.
+  - **Android names without Android's fonts:** all 34 of a phone's font names, Arial and
+    sans-serif-condensed included, were absent until `install-persona-fonts.sh` had run. They now
+    render through the host's fonts. The widths match a phone's only with the script's fonts.
+  - **To verify on the build:** `fingerprint_selftest` `fonts-basic-any-case` (new; fails on .5 for
+    Windows and Linux, passes on stock), `fonts-no-foreign-os-families` (three more names; fails on
+    .5 for all three desktop personas), `windows-no-flag-ligature` and `android-handset-fonts`
+    (both fail on .5 on that host). Run them on a host with the persona fonts and on one without.
+
+### Checked against 159.0.8154.112-camchrome.5
+To do (docs/RELEASING.md step 4).
+
 ## 159.0.8154.112-camchrome.5 (2026-12-24)
 
 ungoogled-chromium 159.0.8154.112-1 (unchanged base). Android persona only; desktop personas
